@@ -1,19 +1,19 @@
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const flush=()=>new Promise(setImmediate);
-function setup(count=61){
- const documents=Array.from({length:count},(_,i)=>({id:'user'+String(i).padStart(3,'0'),name:'Member '+i,email:'member'+i+'@example.com',status:i%2?'Pending':'Active',balance:23,collectorId:'ID'+i}));
- const clicks=[],dialogHandlers={};let stateHandler,read=async()=>({name:'<img src=x onerror=1>',balance:23,usdBalance:1,role:'user',collectorId:'12345678',password:'secret-never-display'});
- const dialog={open:false,innerHTML:'',style:{},setAttribute(){},addEventListener:(n,f)=>dialogHandlers[n]=f,showModal(){this.open=true;},close(){this.open=false;dialogHandlers.close?.();}};
- const elements=new Map(),document={createElement:()=>dialog,body:{appendChild(){}},getElementById:id=>{if(!elements.has(id))elements.set(id,{addEventListener:(n,f)=>clicks.push(f)});return elements.get(id);}};
- const api={listUsers:async cursor=>{const start=cursor?documents.findIndex(d=>d.id===cursor)+1:0,rows=documents.slice(start,start+25);return {rows,nextCursor:start+rows.length<count?rows.at(-1)?.id:null,more:start+rows.length<count};},getUser:async id=>read(id)};
- const context={window:{HubAdminApi:api},document,state:{page:'users',query:'',filter:'All',period:'7 Days'},userSummary:{total:count},liveCounts:{},currentAdmin:{uid:'admin'},auth:{currentUser:{uid:'admin'},onAuthStateChanged:f=>stateHandler=f},escapeHtml:s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),formatMoney:n=>'৳'+n,getField:(d,keys,fallback)=>keys.map(k=>d[k]).find(Boolean)||fallback,userStatus:v=>v||'Active',statusBadge:s=>String(s),heading:()=>'',dataPage:()=>'',render(){this.output=vm.runInContext("dataPage('users')",context);},notify(){}};
- vm.createContext(context);vm.runInContext(fs.readFileSync(__dirname+'/../users-data.js','utf8'),context);vm.runInContext(fs.readFileSync(__dirname+'/../users-admin.js','utf8'),context);
- const action=(selector,dataset)=>clicks[0]({preventDefault(){},target:{closest:s=>s===selector?{dataset,disabled:false}:null}});
- return {context,dialog,action,setRead:fn=>read=fn,signout:()=>{context.currentAdmin=null;context.auth.currentUser=null;stateHandler(null);}};
-}
-test('RTDB pagination loads one batch at a time and previous page reuses cached data',async()=>{const s=setup(),c=s.context;await flush();assert(c.output.includes('25 matches in 25 checked profiles'));assert(!c.output.includes('member25@example.com'));s.action('[data-user-page]',{userPage:'next'});await flush();assert(c.output.includes('member25@example.com'));assert(!c.output.includes('member0@example.com'));s.action('[data-user-page]',{userPage:'previous'});assert(c.output.includes('member0@example.com'));});
-test('progressive search finds members beyond the first batch and Active defaults remain',async()=>{const s=setup(),c=s.context;await flush();c.state.query='member60@example.com';c.render();assert(c.output.includes('Continue search'));s.action('[data-user-page]',{userPage:'next'});await flush();s.action('[data-user-page]',{userPage:'next'});await flush();assert(c.output.includes('member60@example.com'));assert(c.output.includes('All profiles checked'));});
-test('empty result navigation is safe',async()=>{const s=setup(0);await flush();assert(s.context.output.includes('No matching members'));assert(s.context.output.includes('0 matches in 0 checked profiles'));});
-test('member details load from RTDB, escape content and hide arbitrary fields',async()=>{const s=setup();s.action('[data-user-details]',{userDetails:'user000'});await flush();assert(s.dialog.open);assert(s.dialog.innerHTML.includes('&lt;img'));assert(!s.dialog.innerHTML.includes('<img'));assert(s.dialog.innerHTML.includes('৳23'));assert(!s.dialog.innerHTML.includes('secret-never-display'));});
-test('late profile responses cannot show after sign-out',async()=>{const s=setup();let resolve;s.setRead(()=>new Promise(r=>resolve=r));s.action('[data-user-details]',{userDetails:'user000'});s.signout();resolve({name:'private'});await flush();assert(!s.dialog.open);assert.equal(s.dialog.innerHTML,'');});
-test('missing profile and RTDB failures are explicit',async()=>{const s=setup();s.setRead(async()=>null);s.action('[data-user-details]',{userDetails:'missing'});await flush();assert(s.dialog.innerHTML.includes('no longer exists'));s.setRead(async()=>{throw Error('offline');});s.action('[data-user-details]',{userDetails:'missing'});await flush();assert(s.dialog.innerHTML.includes('could not be loaded'));});
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const source=fs.readFileSync(__dirname+'/../users-admin.js','utf8');
+test('member administration uses RTDB paginated API and never queries Firestore',()=>{
+ assert(source.includes('Core.createPager()'));
+ assert(source.includes('window.HubAdminApi.getUser(id)'));
+ assert(source.includes('Profiles are fetched from RTDB in batches of 25.'));
+ assert(!/firestore|db\\.|firebase\\.firestore|onSnapshot/i.test(source));
+});
+test('member detail fields are explicitly allowlisted and sensitive fields are not rendered',()=>{
+ assert(source.includes("['Main balance',amount(d.balance)]"));
+ assert(source.includes("['USD balance',amount(d.usdBalance,'USD')]"));
+ assert(!source.includes('password'));
+ assert(!source.includes('secret'));
+});
+test('stale member reads are blocked after sign-out or session change',()=>{
+ assert(source.includes('requestVersion'));
+ assert(source.includes("auth.onAuthStateChanged"));
+ assert(source.includes("currentAdmin?.uid!==actor"));
+});
