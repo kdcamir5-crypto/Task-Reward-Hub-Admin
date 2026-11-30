@@ -1,20 +1,24 @@
-/* Loaded after the existing admin shell; all values from Firestore are escaped. */
+/* Daily task administration through the authenticated RTDB Worker. */
 (function(){
 'use strict';
 const C=window.HubDailyTaskCore,escape=escapeHtml;
 let uid=null,taskRows=[],submissions=[],unsubs=[],error='',loading=true,timer,creating=false,createAttempt=null,reviewing=false;
 const dialog=document.createElement('dialog');dialog.style.cssText='border:1px solid #dce5f2;border-radius:18px;padding:22px;width:min(560px,94vw);max-height:85vh;overflow:auto;box-sizing:border-box';document.body.appendChild(dialog);
 const createDialog=document.createElement('dialog');createDialog.style.cssText=dialog.style.cssText;document.body.appendChild(createDialog);
-const time=value=>value?.toMillis?value.toMillis():0;
+const time=value=>typeof value==='number'?value:value?.toMillis?value.toMillis():typeof value?.seconds==='number'?value.seconds*1000:0;
 const date=ms=>new Date(ms).toLocaleString('bn-BD',{timeZone:'Asia/Dhaka'});
 function safeLink(value){try{return C.link(value);}catch(_){return '#';}}
 function stop(){unsubs.forEach(fn=>fn());unsubs=[];clearTimeout(timer);uid=null;taskRows=[];submissions=[];error='';loading=true;createAttempt=null;dialog.close();createDialog.close();}
 function refreshView(){if(state.page==='tasks')render();}
-function start(){
- if(!currentAdmin)return;if(uid===currentAdmin.uid)return;stop();uid=currentAdmin.uid;const actor=uid;loading=true;
- for(const [name,query] of [['tasks',db.collection('tasks').where('expiresAtMs','>',Date.now())],['submissions',db.collection('submissions').where('schemaVersion','==',2)]]){
-  unsubs.push(query.onSnapshot(snap=>{if(uid!==actor)return;const rows=snap.docs.map(d=>({...d.data(),id:d.id}));if(name==='tasks')taskRows=rows.filter(d=>d.schemaVersion===2);else submissions=rows;loading=false;refreshView();},()=>{if(uid!==actor)return;error='Task তথ্য লোড হয়নি। Firestore rules ও সংযোগ যাচাই করুন।';loading=false;refreshView();}));
- }
+async function start(force=false){
+ if(!currentAdmin)return;if(uid===currentAdmin.uid&&!force)return;
+ stop();uid=currentAdmin.uid;const actor=uid;loading=true;refreshView();
+ try{
+  const [tasks,proofs]=await Promise.all([window.HubAdminApi.list('tasks'),window.HubAdminApi.list('submissions')]);
+  if(uid!==actor||currentAdmin?.uid!==actor)return;
+  taskRows=tasks.filter(d=>d.schemaVersion===2);submissions=proofs.filter(d=>d.schemaVersion===2);error='';
+ }catch(_){if(uid===actor)error='Task তথ্য RTDB থেকে লোড হয়নি। সংযোগ যাচাই করে Refresh করুন।';}
+ finally{if(uid===actor){loading=false;refreshView();}}
 }
 function page(){
  start();clearTimeout(timer);timer=setTimeout(refreshView,Math.max(50,C.dayEnd()-Date.now()+50));
@@ -33,9 +37,9 @@ function add(){
   event.preventDefault();if(creating||!currentAdmin)return;const actor=currentAdmin;
   const input={title:document.getElementById('dtTitle').value,description:document.getElementById('dtDescription').value,url:document.getElementById('dtUrl').value,reward:document.getElementById('dtReward').value};
   try{C.taskInput(input);}catch(e){document.getElementById('dtCreateMessage').textContent=e.message;return;}
-  const key=JSON.stringify({...input,dayEnd:C.dayEnd()});if(!createAttempt||createAttempt.key!==key)createAttempt={key,id:db.collection('tasks').doc().id};creating=true;const btn=event.target.querySelector('[type="submit"]');btn.disabled=true;
-  try{await C.create(db,firebase.firestore.FieldValue,actor,input,createAttempt.id);createAttempt=null;createDialog.close();notify('Task প্রকাশ হয়েছে।');}
-  catch(e){document.getElementById('dtCreateMessage').textContent=e.code==='permission-denied'?'Task প্রকাশ হয়নি। নতুন Firestore rules Publish করুন এবং সময় সঠিক আছে কি না দেখুন।':e.message;}
+  const key=JSON.stringify({...input,dayEnd:C.dayEnd()});if(!createAttempt||createAttempt.key!==key)createAttempt={key,id:crypto.randomUUID().replace(/-/g,'')};creating=true;const btn=event.target.querySelector('[type="submit"]');btn.disabled=true;
+  try{const task=C.taskInput(input);await window.HubAdminApi.createTask({id:createAttempt.id,title:task.title,description:task.description,url:task.url,rewardMinor:task.rewardMinor});createAttempt=null;createDialog.close();notify('Task প্রকাশ হয়েছে।');await start(true);}
+  catch(e){document.getElementById('dtCreateMessage').textContent=e.message;}
   finally{creating=false;btn.disabled=false;}
  };
  createDialog.showModal();
@@ -46,8 +50,8 @@ function review(id){
  document.getElementById('dtReviewClose').onclick=()=>{if(!reviewing)dialog.close();};
  for(const [button,approved] of [['dtApprove',true],['dtReject',false]]){const b=document.getElementById(button);if(b)b.onclick=async()=>{
   if(reviewing||!currentAdmin)return;reviewing=true;dialog.querySelectorAll('button').forEach(x=>x.disabled=true);
-  try{await C.review(db,firebase.firestore.FieldValue,currentAdmin,id,approved,document.getElementById('dtRejectReason').value);dialog.close();notify(approved?'Task approve হয়েছে। Reward একবার যোগ হয়েছে।':'Submission বাতিল হয়েছে।');await loadLiveData();}
-  catch(e){document.getElementById('dtReviewMessage').textContent=e.code==='permission-denied'?'Review হয়নি। Firestore rules ও admin permission যাচাই করুন।':e.message;}
+  try{await window.HubAdminApi.reviewSubmission({id,approved,reason:document.getElementById('dtRejectReason')?.value||''});dialog.close();notify(approved?'Task approve হয়েছে। Reward একবার যোগ হয়েছে।':'Submission বাতিল হয়েছে।');await start(true);}
+  catch(e){document.getElementById('dtReviewMessage').textContent=e.message;}
   finally{reviewing=false;dialog.querySelectorAll('button').forEach(x=>x.disabled=false);}
  };}
  dialog.showModal();
@@ -56,8 +60,8 @@ for(const d of [dialog,createDialog])d.addEventListener('cancel',event=>{if(revi
 const previous=dataPage;dataPage=function(name){return name==='tasks'?page():previous(name);};
 document.getElementById('content').addEventListener('click',async event=>{
  if(event.target.closest('#dailyTaskAdd'))add();
- if(event.target.closest('#dailyTaskRefresh')){stop();refreshView();}
- const remove=event.target.closest('[data-daily-task-delete]');if(remove&&currentAdmin){if(!confirm('Taskটি সবার তালিকা থেকে সরাবেন? জমা দেওয়া proof ও reward history থাকবে।'))return;remove.disabled=true;try{await C.remove(db,currentAdmin,remove.dataset.dailyTaskDelete);notify('Task সরানো হয়েছে।');}catch(e){notify(e.message);remove.disabled=false;}}
+ if(event.target.closest('#dailyTaskRefresh')){void start(true);}
+ const remove=event.target.closest('[data-daily-task-delete]');if(remove&&currentAdmin){if(!confirm('Taskটি সবার তালিকা থেকে সরাবেন? জমা দেওয়া proof ও reward history থাকবে।'))return;remove.disabled=true;try{await window.HubAdminApi.deleteTask(remove.dataset.dailyTaskDelete);notify('Task সরানো হয়েছে।');await start(true);}catch(e){notify(e.message);remove.disabled=false;}}
  const proof=event.target.closest('[data-daily-task-review]');if(proof)review(proof.dataset.dailyTaskReview);
 });
 auth.onAuthStateChanged(account=>{if(!account||uid&&account.uid!==uid)stop();});
