@@ -9,7 +9,7 @@ function setup(){
   document:{getElementById:node},
   window:{HubWithdrawals:{verify:async()=>{if(readError)throw Error('worker unavailable');if(missing||role!=='admin')throw Object.assign(Error('ADMIN_REQUIRED'),{code:'ADMIN_REQUIRED'});return {ok:true,admin:true};}}},
   auth:{signInWithEmailAndPassword:async()=>{if(passwordError)throw {code:'auth/invalid-credential'};},onAuthStateChanged:fn=>onState=fn,signOut:async()=>{signouts++;await onState(null);}},
-  syncPendingIndicator(){},setConnection(){},loadPaymentSettings(){},loadMaintenance(){},loadLiveData:async()=>{loads++;}
+  syncPendingIndicator(){},setConnection(){},loadPaymentSettings(){},loadMaintenance(){},loadAdSettings(){},loadLiveData:async()=>{loads++;}
  });
  const start=html.indexOf('function resetLoginButton()'),end=html.indexOf("document.getElementById('signOutBtn').addEventListener",start);
  assert(start>=0&&end>start);vm.runInContext(html.slice(start,end),context);
