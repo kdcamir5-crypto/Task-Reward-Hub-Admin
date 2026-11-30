@@ -97,7 +97,7 @@ async function loadLiveData(){
  if(!currentAdmin)return;
  const actor=currentAdmin.uid;
  setConnection('Loading data…');
- const results=await Promise.all([window.HubUsersData.summary(auth.currentUser,firebaseConfig.projectId,state.period).catch(()=>null),fetchDocs('walletDeposits').catch(()=>null),window.HubWithdrawals.list(auth.currentUser),fetchDocs('submissions').catch(()=>null),fetchDocs('botPurchaseRequests').catch(()=>null),fetchDocs('botRedeemCodes').catch(()=>null),fetchDocs('rewardCodes').catch(()=>null)]);
+ const results=await Promise.all([window.HubUsersData.summary(auth.currentUser,firebaseConfig.projectId,state.period).catch(()=>null),fetchDocs('walletDeposits').catch(()=>null),window.HubWithdrawals.list(auth.currentUser),fetchDocs('submissions').catch(()=>null),fetchDocs('botPurchaseRequests').catch(()=>null),fetchDocs('botRedeemCodes').catch(()=>null),fetchDocs('rewardCodes').catch(()=>null)]).catch(error=>{liveConnected=false;setConnection('Refresh failed');if(state.page==='settings')render();throw error;});
  if(currentAdmin?.uid!==actor||auth.currentUser?.uid!==actor)return;
  userSummary=results[0];
  window.HubAdminUsers?.reset();
