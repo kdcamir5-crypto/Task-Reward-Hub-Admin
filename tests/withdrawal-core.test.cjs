@@ -29,3 +29,14 @@ test('worker API errors are surfaced instead of reporting a false success',async
  try{await assert.rejects(api.list(user),error=>error.code==='ADMIN_REQUIRED');}
  finally{global.fetch=previous;}
 });
+
+test('verify uses the RTDB Worker admin role endpoint',async()=>{
+ const previous=global.fetch;let captured;
+ global.fetch=async(url,options)=>{captured=options;return {ok:true,json:async()=>({ok:true,admin:true})};};
+ try{
+  const result=await api.verify(user);
+  assert.equal(result.admin,true);
+  assert.deepEqual(JSON.parse(captured.body),{action:'verify'});
+  assert.equal(captured.headers.Authorization,'Bearer firebase-id-token');
+ }finally{global.fetch=previous;}
+});
