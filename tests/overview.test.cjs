@@ -10,4 +10,4 @@ function ui(connected=true){
  vm.createContext(context);vm.runInContext(fs.readFileSync(__dirname+'/../overview-admin.js','utf8'),context);return context;
 }
 test('UI changes real period counts, escapes names and keeps old pending requests visible',()=>{const s=ui();let html=s.overview();assert(html.includes('&lt;script&gt;'));assert(!html.includes('<script>'));assert(!html.includes('old member'));assert(html.includes('View 2'));assert(html.includes('New records'));assert(!html.includes('12.8%'));s.state.period='7 Days';html=s.overview();assert(html.includes('old member'));assert(html.includes('7 Days'));});
-test('unloaded data is explicit rather than fabricated zero metrics',()=>{const s=ui(false),html=s.overview();assert(html.includes('Awaiting Firestore data'));assert(html.includes('Overview data has not loaded'));assert(!html.includes('class="metric-value">0'));});
+test('unloaded data is explicit rather than fabricated zero metrics',()=>{const s=ui(false),html=s.overview();assert(html.includes('Awaiting RTDB data'));assert(html.includes('Overview data has not loaded'));assert(!html.includes('class="metric-value">0'));});

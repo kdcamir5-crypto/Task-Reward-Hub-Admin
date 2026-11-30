@@ -2,9 +2,12 @@ name: Verify admin login and daily tasks
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, firestore-admin-rtdb-migration]
     paths:
       - index.html
+      - README.md
+      - admin-api.js
+      - reward-code-core.js
       - withdrawal-core.js
       - tests/withdrawal-core.test.cjs
       - tests/settings-status.test.cjs
@@ -20,6 +23,7 @@ on:
       - daily-tasks-core.js
       - daily-tasks-admin.js
       - tests/daily-tasks-admin.test.cjs
+      - tests/admin-api.test.cjs
       - .github/workflows/verify-daily-tasks.yml
 permissions:
   contents: read
@@ -32,9 +36,11 @@ jobs:
         with:
           node-version: '24'
       - run: node --check daily-tasks-admin.js
+      - run: node --check admin-api.js
+      - run: node --check reward-code-core.js
       - run: node --check users-admin.js
       - run: node --check users-data.js
       - run: node --check overview-core.js
       - run: node --check overview-admin.js
       - run: node --check withdrawal-core.js
-      - run: node --test tests/admin-login.test.cjs tests/users-filter.test.cjs tests/users-admin.test.cjs tests/users-data.test.cjs tests/overview.test.cjs tests/settings-status.test.cjs tests/daily-tasks-admin.test.cjs tests/withdrawal-core.test.cjs
+      - run: node --test tests/admin-login.test.cjs tests/users-filter.test.cjs tests/users-admin.test.cjs tests/users-data.test.cjs tests/overview.test.cjs tests/settings-status.test.cjs tests/daily-tasks-admin.test.cjs tests/withdrawal-core.test.cjs tests/admin-api.test.cjs

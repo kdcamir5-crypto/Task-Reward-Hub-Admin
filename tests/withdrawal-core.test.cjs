@@ -8,7 +8,7 @@ test('withdrawal list uses the authenticated RTDB admin endpoint',async()=>{
  try{
   const rows=await api.list(user);
   assert.equal(rows.length,1);assert.equal(rows[0].id,'req-1');
-  assert.equal(captured.url,'https://task-reward-hub-telegram-auth.kdcariyan5.workers.dev/admin/withdrawals');
+  assert.equal(captured.url,'https://task-reward-hub-telegram-auth.kdcamir5.workers.dev/admin/withdrawals');
   assert.equal(captured.options.headers.Authorization,'Bearer firebase-id-token');
   assert.deepEqual(JSON.parse(captured.options.body),{action:'list'});
  }finally{global.fetch=previous;}
