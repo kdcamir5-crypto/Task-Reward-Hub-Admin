@@ -5,6 +5,7 @@ on:
     branches: [main, firestore-admin-rtdb-migration]
     paths:
       - index.html
+      - README.md
       - admin-api.js
       - reward-code-core.js
       - withdrawal-core.js
