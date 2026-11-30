@@ -6,7 +6,7 @@ let page=1,signature='',requestVersion=0,pager=null,owner=null,started=false,lis
 const Core=window.HubUsersData;
 function valid(){return !!(currentAdmin&&auth.currentUser?.uid===currentAdmin.uid);}
 function reset(){listVersion++;pager?.reset();page=1;signature='';started=false;}
-function ensure(){if(!valid())return false;if(owner!==currentAdmin.uid){pager?.reset();pager=Core.createPager(db,firebase.firestore.FieldPath.documentId());owner=currentAdmin.uid;reset();}return true;}
+function ensure(){if(!valid())return false;if(owner!==currentAdmin.uid){pager?.reset();pager=Core.createPager();owner=currentAdmin.uid;reset();}return true;}
 function matching(){return pager.state().rows.filter(d=>Core.matches(d,d.id,state.query,state.filter,userStatus(d.status)));}
 async function loadNext(advance=false){if(!ensure())return;const actor=owner,active=pager,version=listVersion;if(active.state().busy)return;started=true;await active.next();if(!valid()||owner!==actor||pager!==active||version!==listVersion)return;if(advance&&!active.state().failed)page++;if(state.page==='users')render();}
 const details=document.createElement('dialog');
@@ -24,7 +24,7 @@ dataPage=function(kind){
  page=Math.max(1,Math.min(page,pages));
  const shown=rows.slice((page-1)*pageSize,page*pageSize),filtered=!!state.query.trim()||state.filter!=='All';
  const next=page<pages||result.more;
- return heading('Users','Profiles are fetched from Firebase in batches of 25.','<button class="btn" data-users-refresh '+(result.busy?'disabled':'')+'>Refresh users</button>')+
+ return heading('Users','Profiles are fetched from RTDB in batches of 25.','<button class="btn" data-users-refresh '+(result.busy?'disabled':'')+'>Refresh users</button>')+
  '<div class="section-summary"><div class="summary-card" data-users-summary><div class="small-label">Registered Members</div><strong>'+(userSummary?.total??'—')+'</strong></div><div class="summary-card" data-users-summary><div class="small-label">Matches found so far</div><strong>'+rows.length+'</strong></div><div class="summary-card" data-users-summary><div class="small-label">Profiles checked</div><strong>'+result.rows.length+'</strong></div></div>'+
  '<section class="panel table-panel"><div class="panel-head"><div><div class="panel-title">Members</div><div class="panel-subtitle">'+(filtered?'Search covers profiles checked so far. Continue search checks the next 25; repeat until all profiles are checked.':'25 profiles per server request. Previous pages reuse loaded records.')+'</div></div><div class="section-tools"><input id="tableSearch" aria-label="Search members" placeholder="Search name, email, UID or Collector ID..." value="'+escape(state.query)+'"><select class="select" id="statusFilter" aria-label="Member status">'+['All','Active','Pending','Approved','Rejected'].map(s=>'<option>'+s+'</option>').join('')+'</select></div></div>'+
  (result.failed?'<p role="status" style="padding:12px;color:#b43245">Could not load the next batch. Retry to continue from the same place.</p>':'')+
@@ -39,16 +39,16 @@ function date(value){
 function amount(value,currency='BDT'){return typeof value==='number'&&Number.isFinite(value)?(currency==='USD'?'$':'৳')+value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';}
 function detailBody(id,d){
  const fields=[['User ID',id],['Collector ID',d.collectorId||d.collector_id||'—'],['Name',getField(d,['name','full_name','fullName','displayName','userName'],'—')],['Email',d.email||'—'],['Phone',d.phoneNumber||d.phone||'—'],['Telegram',d.telegramUsername||d.telegram||'—'],['Role',d.role||'—'],['Status',userStatus(d.status)],['Main balance',amount(d.balance)],['USD balance',amount(d.usdBalance,'USD')],['Withdrawal reserved',amount(d.withdrawReserved)],['Completed tasks',d.tasks??'—'],['Account created',date(d.createdAt)]];
- return '<h2 style="margin-top:0">Member details</h2><p>Firestore profile · loaded now</p><dl>'+fields.map(([label,value])=>'<div style="padding:9px 0;border-bottom:1px solid #edf1f6"><dt style="font-size:12px;color:#64748b">'+label+'</dt><dd style="margin:3px 0 0;overflow-wrap:anywhere">'+escape(String(value))+'</dd></div>').join('')+'</dl><button class="btn" data-user-close>Close</button>';
+ return '<h2 style="margin-top:0">Member details</h2><p>RTDB profile · loaded now</p><dl>'+fields.map(([label,value])=>'<div style="padding:9px 0;border-bottom:1px solid #edf1f6"><dt style="font-size:12px;color:#64748b">'+label+'</dt><dd style="margin:3px 0 0;overflow-wrap:anywhere">'+escape(String(value))+'</dd></div>').join('')+'</dl><button class="btn" data-user-close>Close</button>';
 }
 async function openDetails(id){
  if(!currentAdmin||!auth.currentUser||auth.currentUser.uid!==currentAdmin.uid)return;
  const actor=currentAdmin.uid,version=++requestVersion;
  details.innerHTML='<p>Loading member profile…</p><button class="btn" data-user-close>Close</button>';if(!details.open)details.showModal();
  try{
-  const snapshot=await db.collection('users').doc(id).get({source:'server'});
+  const profile=await window.HubAdminApi.getUser(id);
   if(version!==requestVersion||!details.open||currentAdmin?.uid!==actor||auth.currentUser?.uid!==actor)return;
-  details.innerHTML=snapshot.exists?detailBody(id,snapshot.data()):'<p>This member profile no longer exists.</p><button class="btn" data-user-close>Close</button>';
+  details.innerHTML=profile?detailBody(id,profile):'<p>This member profile no longer exists.</p><button class="btn" data-user-close>Close</button>';
  }catch(_){if(version===requestVersion&&details.open)details.innerHTML='<p>Profile could not be loaded. Check the connection and try Details again.</p><button class="btn" data-user-close>Close</button>';}
 }
 details.addEventListener('click',event=>{if(event.target.closest('[data-user-close]'))details.close();});
