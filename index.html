@@ -109,7 +109,7 @@ async function loadLiveData(){
   (results[4]||[]).map(d=>({name:getField(d,['userName','name','email'],'User '+String(d.uid||'').slice(0,8)),email:getField(d,['botName','packageName','botId'],'Bot package'),id:d.id,amount:formatMoney(getField(d,['price','amount'],0)),status:liveStatus(d.status),tone:'#f0eaff',color:'#7956d8',raw:d}))
  ];
  names.forEach((n,i)=>demo[n].splice(0,demo[n].length,...mapped[i]));
- state.codes=(results[5]||[]).map(d=>({code:getField(d,['code'],d.id),bot:getField(d,['botName','botId'],'Bot package'),created:d.createdAt&&d.createdAt.toDate?d.createdAt.toDate().toLocaleString():'—',expiry:d.expiresAtMs?new Date(Number(d.expiresAtMs)).toLocaleString():'—',status:d.used?'Used':(Number(d.expiresAtMs||0)<Date.now()?'Expired':'Active')}));
+ state.codes=(results[5]||[]).map(d=>({code:getField(d,['code'],d.id),bot:getField(d,['botName','botId'],'Bot package'),created:Number.isFinite(Number(d.createdAt))?new Date(Number(d.createdAt)).toLocaleString():'—',expiry:d.expiresAtMs?new Date(Number(d.expiresAtMs)).toLocaleString():'—',status:d.used?'Used':(Number(d.expiresAtMs||0)<Date.now()?'Expired':'Active')}));
  liveCounts={users:userSummary?.total??null,deposits:(results[1]||[]).length,withdrawals:results[2].length,tasks:(results[3]||[]).length,bots:(results[4]||[]).length,codes:(results[5]||[]).length+(results[6]||[]).length};
  rewardCodeRows=results[6]||[];
  liveConnected=true;const allRtdbCollectionsAvailable=[results[1],results[3],results[4],results[5],results[6]].every(Array.isArray);setConnection(allRtdbCollectionsAvailable?'Live RTDB':'RTDB connected · some collections unavailable');
