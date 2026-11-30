@@ -63,7 +63,7 @@
 <div class="toast hidden" id="toast" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg><span id="toastText"></span></div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="admin-api.js?v=20261130-rtdb1"></script>
+<script src="admin-api.js?v=20261130-rtdb2"></script>
 <script src="withdrawal-core.js?v=20261130-rtdbwithdraw2"></script>
 <script src="reward-code-core.js?v=20261025-codes1"></script>
 <script src="daily-tasks-core.js?v=20261028-tasks1"></script>
@@ -128,10 +128,10 @@ document.getElementById('loginForm').addEventListener('submit',async e=>{
 });
 auth.onAuthStateChanged(async user=>{
  const gate=document.getElementById('authGate'),msg=document.getElementById('authMessage');
- if(!user){userSummary=null;resetLoginButton();maintenanceLoaded=false;maintenanceValue=false;paymentLoaded=false;paymentConfig={bkashNumber:'',instructions:'',active:false};currentAdmin=null;liveConnected=false;syncPendingIndicator();gate.hidden=false;setConnection('Sign in required');document.getElementById('signOutBtn').style.display='none';return;}
+ if(!user){userSummary=null;resetLoginButton();maintenanceLoaded=false;maintenanceValue=false;paymentLoaded=false;paymentConfig={bkashNumber:'',instructions:'',active:false};adSettings={active:false,rewardMinor:100,dailyLimit:50};adSettingsLoaded=false;currentAdmin=null;liveConnected=false;syncPendingIndicator();gate.hidden=false;setConnection('Sign in required');document.getElementById('signOutBtn').style.display='none';return;}
  try{
    await window.HubWithdrawals.verify(user);
-   currentAdmin=user;loadPaymentSettings();loadMaintenance();gate.hidden=true;document.getElementById('loginSubmit').disabled=false;document.getElementById('loginSubmit').textContent='Sign in securely';
+   currentAdmin=user;loadPaymentSettings();loadMaintenance();loadAdSettings();gate.hidden=true;document.getElementById('loginSubmit').disabled=false;document.getElementById('loginSubmit').textContent='Sign in securely';
    try{await loadLiveData();}catch(err){liveConnected=false;setConnection('Admin verified · withdrawal data unavailable');if(state.page==='withdrawals')render();}
   }
   catch(err){
@@ -224,8 +224,39 @@ let maintenanceLoaded=false,maintenanceValue=false,maintenanceSaving=false;
 async function loadMaintenance(){maintenanceLoaded=false;try{const data=await window.HubAdminApi.getSetting('transactionControls');maintenanceValue=data.maintenance===true;maintenanceLoaded=true;}catch(error){notify('লেনদেনের settings লোড হয়নি।');}if(state.page==='settings')render();}
 function maintenanceCard(){return '<section class="panel setting-card" style="grid-column:1/-1"><div class="panel-title">Transaction maintenance</div><div class="panel-subtitle">চালু থাকলে নতুন deposit, bot purchase ও withdrawal বন্ধ থাকবে। আগের request review করা যাবে।</div><form id="maintenanceForm"><label style="display:flex;align-items:center;gap:10px;margin:18px 0"><input id="maintenanceEnabled" type="checkbox" '+(maintenanceValue?'checked':'')+' '+(!maintenanceLoaded||maintenanceSaving?'disabled':'')+'> লেনদেন সাময়িক বন্ধ</label><button class="btn btn-primary" type="submit" '+(!maintenanceLoaded||maintenanceSaving?'disabled':'')+'>Save transaction setting</button><p id="maintenanceMessage" role="status">'+(!maintenanceLoaded?'Setting লোড হচ্ছে বা লোড হয়নি।':'')+'</p></form></section>';}
 document.getElementById('content').addEventListener('submit',async e=>{if(e.target.id!=='maintenanceForm')return;e.preventDefault();if(!currentAdmin||!maintenanceLoaded||maintenanceSaving)return;const enabled=document.getElementById('maintenanceEnabled').checked;maintenanceSaving=true;const btn=e.target.querySelector('button');btn.disabled=true;try{await window.HubAdminApi.setMaintenance(enabled);maintenanceValue=enabled;notify(enabled?'নতুন লেনদেন বন্ধ করা হয়েছে।':'নতুন লেনদেন চালু করা হয়েছে।');}catch(error){document.getElementById('maintenanceMessage').textContent='Setting RTDB-তে সংরক্ষণ হয়নি। আবার চেষ্টা করুন।';}finally{maintenanceSaving=false;btn.disabled=false;}});
+let adSettings={active:false,rewardMinor:100,dailyLimit:50},adSettingsLoaded=false,adSettingsSaving=false,adSettingsError='';
+async function loadAdSettings(){
+ adSettingsLoaded=false;adSettingsError='';
+ try{
+  const data=await window.HubAdminApi.getSetting('adSettings');
+  adSettings={active:data.active===true,rewardMinor:Number.isInteger(Number(data.rewardMinor))?Number(data.rewardMinor):100,dailyLimit:Number.isInteger(Number(data.dailyLimit))?Number(data.dailyLimit):50};
+  adSettingsLoaded=true;
+ }catch(error){adSettingsError='বিজ্ঞাপনের সেটিংস RTDB থেকে লোড হয়নি: '+error.message;}
+ if(state.page==='settings')render();
+}
+function adSettingsCard(){
+ return '<section class="panel setting-card" style="grid-column:1/-1"><div class="panel-title">Monetag Ads &amp; Rewards</div><div class="panel-subtitle">বিজ্ঞাপন চালু/বন্ধ, প্রতি যাচাইকৃত বিজ্ঞাপনের BDT পুরস্কার এবং দৈনিক সীমা নিয়ন্ত্রণ করুন।</div><form id="adSettingsForm"><label style="display:flex;align-items:center;gap:10px;margin:16px 0"><input id="adSettingsActive" type="checkbox" '+(adSettings.active?'checked':'')+' '+(!adSettingsLoaded||adSettingsSaving?'disabled':'')+'> Monetag বিজ্ঞাপন চালু করুন</label><div class="auth-field"><label for="adRewardTaka">প্রতি যাচাইকৃত বিজ্ঞাপনের পুরস্কার (টাকা)</label><input id="adRewardTaka" type="number" min="0.01" max="100" step="0.01" value="'+(adSettings.rewardMinor/100).toFixed(2)+'" '+(!adSettingsLoaded||adSettingsSaving?'disabled':'')+'></div><div class="auth-field"><label for="adDailyLimit">প্রতিদিন সর্বোচ্চ বিজ্ঞাপন</label><input id="adDailyLimit" type="number" min="1" max="500" step="1" value="'+adSettings.dailyLimit+'" '+(!adSettingsLoaded||adSettingsSaving?'disabled':'')+'></div><p style="font-size:12px;color:#718099">শুধু Monetag-এর server postback-এ valued event নিশ্চিত হলে মূল Wallet (BDT)-এ পুরস্কার জমা হবে। বর্তমানে প্রাথমিক পুরস্কার ৳1.00 এবং দৈনিক সীমা 50।</p><button class="btn btn-primary" type="submit" '+(!adSettingsLoaded||adSettingsSaving?'disabled':'')+'>'+(adSettingsSaving?'সংরক্ষণ হচ্ছে…':'বিজ্ঞাপনের সেটিংস সংরক্ষণ করুন')+'</button><p id="adSettingsMessage" role="status" style="font-size:13px;margin-top:12px">'+escapeHtml(adSettingsError||(!adSettingsLoaded?'বিজ্ঞাপনের সেটিংস লোড হচ্ছে…':''))+'</p></form></section>';
+}
+document.getElementById('content').addEventListener('submit',async event=>{
+ if(event.target.id!=='adSettingsForm')return;
+ event.preventDefault();
+ if(!currentAdmin||!adSettingsLoaded||adSettingsSaving)return;
+ const active=document.getElementById('adSettingsActive').checked;
+ const rewardMinor=Math.round(Number(document.getElementById('adRewardTaka').value)*100);
+ const dailyLimit=Number(document.getElementById('adDailyLimit').value);
+ const message=document.getElementById('adSettingsMessage');
+ if(!Number.isInteger(rewardMinor)||rewardMinor<1||rewardMinor>10000||!Number.isInteger(dailyLimit)||dailyLimit<1||dailyLimit>500){message.textContent='পুরস্কার ০.০১–১০০ টাকা এবং দৈনিক সীমা ১–৫০০ হতে হবে।';return;}
+ adSettingsSaving=true;const button=event.target.querySelector('[type="submit"]');button.disabled=true;button.textContent='সংরক্ষণ হচ্ছে…';
+ try{
+  const result=await window.HubAdminApi.saveAdSettings({active,rewardMinor,dailyLimit});
+  adSettings={active:result.value.active===true,rewardMinor:result.value.rewardMinor,dailyLimit:result.value.dailyLimit};
+  message.textContent='সেটিংস Firebase RTDB-তে সংরক্ষিত হয়েছে।';
+  notify('Monetag ad settings saved to RTDB.');
+ }catch(error){message.textContent='সেটিংস সংরক্ষণ হয়নি: '+error.message;}
+ finally{adSettingsSaving=false;if(state.page==='settings')render();}
+});
 const settingsPageBeforePayments=settingsPage;
-settingsPage=function(){return settingsPageBeforePayments()+paymentSettingsCard()+maintenanceCard();};
+settingsPage=function(){return settingsPageBeforePayments()+paymentSettingsCard()+maintenanceCard()+adSettingsCard();};
 document.getElementById('content').addEventListener('input',function(event){
  if(event.target.id==='paymentBkashNumber')paymentConfig.bkashNumber=event.target.value;
  if(event.target.id==='paymentInstructions')paymentConfig.instructions=event.target.value;
