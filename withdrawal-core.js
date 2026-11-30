@@ -20,7 +20,7 @@ async function request(db,F,user,amount,walletId,id){
  });
  return ref.id;
 }
-const ADMIN_API='https://task-reward-hub-telegram-auth.kdcariyan5.workers.dev/admin/withdrawals';
+const ADMIN_API='https://task-reward-hub-telegram-auth.kdcamir5.workers.dev/admin/withdrawals';
 async function callAdmin(user,payload){
  if(!user||typeof user.getIdToken!=='function')fail('Admin session পাওয়া যায়নি।');
  const token=await user.getIdToken();
