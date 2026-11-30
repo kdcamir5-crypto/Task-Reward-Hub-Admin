@@ -20,26 +20,21 @@ async function request(db,F,user,amount,walletId,id){
  });
  return ref.id;
 }
-async function settle(db,F,admin,id,paid,reference){
- reference=String(reference||'').trim();
- if(!admin||!admin.uid||reference.length<3||reference.length>100)fail(paid?'Payment transaction/reference দিন।':'Reject করার কারণ দিন (৩–১০০ অক্ষর)।');
- const ref=db.collection('withdrawals').doc(id);
- await db.runTransaction(async tx=>{
-  const snap=await tx.get(ref);if(!snap.exists)fail('Request পাওয়া যায়নি।');
-  const d=snap.data();if(d.status!=='pending')fail('এই request ইতিমধ্যে নিষ্পত্তি হয়েছে।');
-  const userRef=db.collection('users').doc(d.uid),pSnap=await tx.get(userRef);
-  if(!pSnap.exists)fail('User profile পাওয়া যায়নি।');
-  const p=pSnap.data();if(!Number.isInteger(d.amount)||d.amount<100||d.amount>5000||!money(p.balance))fail('পুরোনো request যাচাই করতে হবে।');
-  if(d.reservationVersion===2){
-   if(d.reservedAmount!==d.amount||!money(p.withdrawReserved)||p.withdrawReserved<d.amount||p.activeWithdrawalId!==id)fail('Reserved balance মিলছে না। Support review প্রয়োজন।');
-   tx.update(userRef,{balance:paid?p.balance:p.balance+d.amount,withdrawReserved:p.withdrawReserved-d.amount,activeWithdrawalId:'',lastWithdrawalReviewId:id,updatedAt:F.serverTimestamp()});
-  }else if(paid){
-   // Legacy requests never reserved money. Deduct only when marking the payout paid.
-   if(p.balance<d.amount)fail('পুরোনো request-এর জন্য পর্যাপ্ত available balance নেই। টাকা পাঠাবেন না।');
-   tx.update(userRef,{balance:p.balance-d.amount,lastWithdrawalReviewId:id,updatedAt:F.serverTimestamp()});
-  }
-  tx.update(ref,{status:paid?'paid':'rejected',reviewedBy:admin.uid,reviewedAt:F.serverTimestamp(),payoutReference:paid?reference:'',rejectionReason:paid?'':reference,settlementVersion:2});
- });
+const ADMIN_API='https://task-reward-hub-telegram-auth.kdcariyan5.workers.dev/admin/withdrawals';
+async function callAdmin(user,payload){
+ if(!user||typeof user.getIdToken!=='function')fail('Admin session পাওয়া যায়নি।');
+ const token=await user.getIdToken();
+ const response=await fetch(ADMIN_API,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload),cache:'no-store'});
+ let data;try{data=await response.json();}catch(_){fail('Admin API থেকে সঠিক response পাওয়া যায়নি।');}
+ if(!response.ok||!data||data.ok!==true){const error=new Error(data?.code||'Withdrawal API request failed');error.code=data?.code||'API_ERROR';throw error;}
+ return data;
 }
-const api={request,settle};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HubWithdrawals=api;
+async function list(user){
+ const result=await callAdmin(user,{action:'list'});
+ return Array.isArray(result.withdrawals)?result.withdrawals:[];
+}
+async function settle(user,id,paid,reference){
+ return callAdmin(user,{action:'settle',id,paid:paid===true,reference:String(reference||'').trim()});
+}
+const api={request,list,settle};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HubWithdrawals=api;
 })(typeof window!=='undefined'?window:globalThis);
