@@ -28,7 +28,7 @@
 <div class="auth-gate" id="authGate">
 <form class="auth-card" id="loginForm">
 <div class="auth-brand"><div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="m8 12 2.5 2.5L16.5 8"/></svg></div><div><div class="brand-name">Task Reward Hub</div><div class="brand-sub">ADMIN CONTROL CENTER</div></div></div>
-<h1>Administrator sign in</h1><p>Use your existing Firebase Authentication account. Only accounts with role = admin in Firestore can enter.</p>
+<h1>Administrator sign in</h1><p>Use your existing Firebase Authentication account. Only accounts with role = admin in RTDB can enter.</p>
 <div class="auth-field"><label for="adminEmail">Email address</label><input id="adminEmail" type="email" autocomplete="username" required placeholder="Admin email"></div>
 <div class="auth-field"><label for="adminPassword">Password</label><input id="adminPassword" type="password" autocomplete="current-password" required placeholder="Password"></div>
 <button class="auth-submit" id="loginSubmit" type="submit">Sign in securely</button><div class="auth-message" id="authMessage" role="status"></div>
@@ -64,6 +64,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="admin-api.js?v=20261130-rtdb1"></script>
 <script src="bot-purchase-core.js?v=20261025-ref1"></script>
 <script src="withdrawal-core.js?v=20261130-rtdbwithdraw2"></script>
 <script src="reward-code-core.js?v=20261025-codes1"></script>
@@ -83,6 +84,7 @@ const firebaseConfig = {
 // Keep admin sign-in separate from the user app on the shared GitHub Pages origin.
 const adminApp=firebase.apps.find(app=>app.name==='TaskRewardHubAdmin') || firebase.initializeApp(firebaseConfig,'TaskRewardHubAdmin');
 const auth=adminApp.auth(), db=adminApp.firestore();
+window.getAdminAuth=()=>auth;
 auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
 let liveConnected=false, currentAdmin=null;
 let userSummary=null;
@@ -92,7 +94,7 @@ function getField(d,keys,fallback){for(const k of keys)if(d[k]!==undefined&&d[k]
 function formatMoney(v){return '৳'+Number(v||0).toLocaleString('en-BD',{maximumFractionDigits:2});}
 function liveStatus(v){const s=String(v||'pending').toLowerCase();if(['paid','approved','completed','active','verified'].includes(s))return 'Approved';if(['rejected','declined','failed','blocked','disabled','suspended'].includes(s))return 'Rejected';return s==='pending'?'Pending':s.charAt(0).toUpperCase()+s.slice(1);}
 function userStatus(v){const s=String(v||'active').trim().toLowerCase();return s==='active'?'Active':liveStatus(s);}
-async function fetchDocs(name){const snap=await db.collection(name).get();return snap.docs.map(doc=>Object.assign({id:doc.id},doc.data()));}
+async function fetchDocs(name){return window.HubAdminApi.list(name);}
 async function loadLiveData(){
  if(!currentAdmin)return;
  const actor=currentAdmin.uid;
@@ -163,9 +165,9 @@ function adminSecurityCard(){
  const account=auth.currentUser,verified=!!(account&&currentAdmin&&account.uid===currentAdmin.uid);
  const connected=verified&&liveConnected;
  const row=(title,description,label,ok)=>'<div class="setting-row"><div><strong>'+title+'</strong><p>'+description+'</p></div><span class="status '+(ok?'approved':'pending')+'">'+label+'</span></div>';
- return '<section class="panel setting-card"><div class="panel-title">Admin &amp; security</div><div class="panel-subtitle">Current session and last Firestore read results.</div>'+
+ return '<section class="panel setting-card"><div class="panel-title">Admin &amp; security</div><div class="panel-subtitle">Current session and last RTDB read results.</div>'+
  row('Admin authentication',verified?'Signed in account matches the profile verified as admin.':'No verified admin session is available.',verified?'Admin verified':'Sign in required',verified)+
- row('Firestore access',verified?'Admin profile read succeeded. This does not audit the complete deployed security rules.':'Admin profile access has not been verified. Sign in to check it.',verified?'Profile read verified':'Not verified',verified)+
+ row('RTDB admin access',verified?'Admin role was verified by the RTDB Worker.':'Admin profile access has not been verified. Sign in to check it.',verified?'Profile read verified':'Not verified',verified)+
  row('Data connection',connected?'The last platform data refresh succeeded. Use Overview Refresh to load changes.':'Platform data is unavailable or the last refresh failed.',connected?'Last refresh successful':'Refresh required',connected)+
  row('Admin session',verified?escapeHtml(account.email||account.uid)+' · Login stays saved until you sign out.':'Sign in with an authorized administrator account.',verified?'Signed in':'Signed out',verified)+'</section>';
 }
@@ -212,8 +214,7 @@ let paymentLoaded=false,paymentSaving=false,paymentLoadError='';
 async function loadPaymentSettings(){
  paymentLoaded=false;paymentLoadError='';
  try{
-  const snapshot=await db.collection('appSettings').doc('paymentSettings').get();
-  const data=snapshot.exists?snapshot.data():{};
+  const data=await window.HubAdminApi.getSetting('paymentSettings');
   paymentConfig={bkashNumber:String(data.bkashNumber||''),instructions:String(data.instructions||''),active:data.active===true};
   paymentLoaded=true;
  }catch(error){paymentLoadError='Could not load payment settings: '+error.message;}
@@ -223,9 +224,9 @@ function paymentSettingsCard(){
  return '<section class="panel setting-card" style="grid-column:1/-1"><div class="panel-title">Deposit Payment Settings</div><div class="panel-subtitle">Configure the bKash Personal number shown in the user app Deposit page.</div><form id="paymentSettingsForm"><div class="auth-field"><label for="paymentBkashNumber">bKash Personal number</label><input id="paymentBkashNumber" type="tel" inputmode="numeric" autocomplete="off" maxlength="11" pattern="01[3-9][0-9]{8}" placeholder="01XXXXXXXXX" value="'+escapeHtml(paymentConfig.bkashNumber)+'"></div><div class="auth-field"><label for="paymentInstructions">Payment instructions (maximum 600 characters)</label><textarea id="paymentInstructions" maxlength="600" rows="4" style="width:100%;padding:12px;border:1px solid #dfe6f0;border-radius:11px;font:inherit;resize:vertical">'+escapeHtml(paymentConfig.instructions)+'</textarea></div><label style="display:flex;align-items:center;gap:10px;margin:18px 0"><input id="paymentActive" type="checkbox" '+(paymentConfig.active?'checked':'')+'> Enable deposits</label><p style="font-size:12px;color:#718099">Enter a valid 11-digit number before enabling deposits. Saved details appear in the user app automatically.</p><button class="btn btn-primary" type="submit" '+(!paymentLoaded||paymentSaving?'disabled':'')+'>'+(paymentSaving?'Saving…':'Save deposit settings')+'</button><p id="paymentSettingsMessage" role="status" style="font-size:13px;margin-top:14px">'+escapeHtml(paymentLoadError||(!paymentLoaded?'Loading payment settings…':''))+'</p>'+ (paymentLoadError?'<button class="btn" id="retryPaymentSettings" type="button">Retry loading</button>':'')+'</form></section>';
 }
 let maintenanceLoaded=false,maintenanceValue=false,maintenanceSaving=false;
-async function loadMaintenance(){maintenanceLoaded=false;try{const snap=await db.collection('appSettings').doc('transactionControls').get();maintenanceValue=snap.exists&&snap.data().maintenance===true;maintenanceLoaded=true;}catch(error){notify('লেনদেনের settings লোড হয়নি।');}if(state.page==='settings')render();}
+async function loadMaintenance(){maintenanceLoaded=false;try{const data=await window.HubAdminApi.getSetting('transactionControls');maintenanceValue=data.maintenance===true;maintenanceLoaded=true;}catch(error){notify('লেনদেনের settings লোড হয়নি।');}if(state.page==='settings')render();}
 function maintenanceCard(){return '<section class="panel setting-card" style="grid-column:1/-1"><div class="panel-title">Transaction maintenance</div><div class="panel-subtitle">চালু থাকলে নতুন deposit, bot purchase ও withdrawal বন্ধ থাকবে। আগের request review করা যাবে।</div><form id="maintenanceForm"><label style="display:flex;align-items:center;gap:10px;margin:18px 0"><input id="maintenanceEnabled" type="checkbox" '+(maintenanceValue?'checked':'')+' '+(!maintenanceLoaded||maintenanceSaving?'disabled':'')+'> লেনদেন সাময়িক বন্ধ</label><button class="btn btn-primary" type="submit" '+(!maintenanceLoaded||maintenanceSaving?'disabled':'')+'>Save transaction setting</button><p id="maintenanceMessage" role="status">'+(!maintenanceLoaded?'Setting লোড হচ্ছে বা লোড হয়নি।':'')+'</p></form></section>';}
-document.getElementById('content').addEventListener('submit',async e=>{if(e.target.id!=='maintenanceForm')return;e.preventDefault();if(!currentAdmin||!maintenanceLoaded||maintenanceSaving)return;const enabled=document.getElementById('maintenanceEnabled').checked;maintenanceSaving=true;const btn=e.target.querySelector('button');btn.disabled=true;try{await db.collection('appSettings').doc('transactionControls').set({maintenance:enabled,updatedBy:currentAdmin.uid,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});maintenanceValue=enabled;notify(enabled?'নতুন লেনদেন বন্ধ করা হয়েছে।':'নতুন লেনদেন চালু করা হয়েছে।');}catch(error){document.getElementById('maintenanceMessage').textContent='Setting সংরক্ষণ হয়নি। Firestore rules প্রকাশ হয়েছে কি না দেখুন।';}finally{maintenanceSaving=false;btn.disabled=false;}});
+document.getElementById('content').addEventListener('submit',async e=>{if(e.target.id!=='maintenanceForm')return;e.preventDefault();if(!currentAdmin||!maintenanceLoaded||maintenanceSaving)return;const enabled=document.getElementById('maintenanceEnabled').checked;maintenanceSaving=true;const btn=e.target.querySelector('button');btn.disabled=true;try{await window.HubAdminApi.setMaintenance(enabled);maintenanceValue=enabled;notify(enabled?'নতুন লেনদেন বন্ধ করা হয়েছে।':'নতুন লেনদেন চালু করা হয়েছে।');}catch(error){document.getElementById('maintenanceMessage').textContent='Setting সংরক্ষণ হয়নি। Firestore rules প্রকাশ হয়েছে কি না দেখুন।';}finally{maintenanceSaving=false;btn.disabled=false;}});
 const settingsPageBeforePayments=settingsPage;
 settingsPage=function(){return settingsPageBeforePayments()+paymentSettingsCard()+maintenanceCard();};
 document.getElementById('content').addEventListener('input',function(event){
@@ -247,11 +248,11 @@ document.getElementById('content').addEventListener('submit',async function(even
  if(!currentAdmin||!auth.currentUser||auth.currentUser.uid!==currentAdmin.uid){message.textContent='Please sign in as an administrator.';return;}
  if((number&&!/^01[3-9][0-9]{8}$/.test(number))||(paymentConfig.active&&!number)){message.textContent='Enter a valid bKash Personal number, for example 017XXXXXXXX.';return;}
  if(instructions.length>600){message.textContent='Instructions must be 600 characters or fewer.';return;}
- const payload={bkashNumber:number,instructions:instructions,active:paymentConfig.active,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),updatedBy:currentAdmin.uid};
+ const payload={bkashNumber:number,instructions:instructions,active:paymentConfig.active};
  paymentSaving=true;
  const button=event.target.querySelector('[type="submit"]');button.disabled=true;button.textContent='Saving…';message.textContent='';
  try{
-  await db.collection('appSettings').doc('paymentSettings').set(payload);
+  await window.HubAdminApi.savePaymentSettings(payload);
   paymentConfig={bkashNumber:number,instructions:instructions,active:payload.active};
   message.textContent='Saved to Firebase. The user app will show these payment details.';
   notify('Deposit payment settings saved.');
@@ -344,7 +345,7 @@ document.getElementById('content').addEventListener('submit',async event=>{
 document.getElementById('content').addEventListener('click',async event=>{
  const copy=event.target.closest('[data-reward-code-copy]'),toggle=event.target.closest('[data-reward-code-toggle]');
  if(copy){try{await navigator.clipboard.writeText(copy.dataset.rewardCodeCopy);notify('Code copied.');}catch(_){notify('Copy this code: '+copy.dataset.rewardCodeCopy);}}
- if(toggle&&currentAdmin){const d=rewardCodeRows.find(d=>d.code===toggle.dataset.rewardCodeToggle);if(!d)return;toggle.disabled=true;try{await db.collection('rewardCodes').doc(d.code).update({active:!d.active});await loadLiveData();}catch(error){notify(error.message);toggle.disabled=false;}}
+ if(toggle&&currentAdmin){const d=rewardCodeRows.find(d=>d.code===toggle.dataset.rewardCodeToggle);if(!d)return;toggle.disabled=true;try{await window.HubAdminApi.toggleRewardCode(d.code);await loadLiveData();}catch(error){notify(error.message);toggle.disabled=false;}}
  if(event.target.closest('#rewardCodeRefresh'))loadLiveData().catch(error=>notify(error.message));
 });
 
@@ -353,11 +354,11 @@ let communityRows=[],communityLoading=false,communityError='',communityCursor=nu
 const dataPageBeforeCommunity=dataPage;
 dataPage=function(page){
  if(page!=='community')return dataPageBeforeCommunity(page);
- return heading('Community Feed','Published text posts. Remove inappropriate posts; author identity and content cannot be edited.','<button class="btn" id="communityRefresh" '+(communityLoading?'disabled':'')+'>Refresh</button>')+'<section class="panel table-panel"><div class="panel-head"><div class="panel-title">'+communityRows.length+' loaded posts</div></div>'+(communityError?'<p role="status" style="padding:15px;color:#bf4353">'+escapeHtml(communityError)+'</p>':'')+'<div class="table-wrap"><table><thead><tr><th>Author / ID</th><th>Text post</th><th>Published</th><th>Moderation</th></tr></thead><tbody>'+communityRows.map(d=>'<tr><td>'+escapeHtml(d.authorName)+'<br><small>#'+escapeHtml(d.collectorId||'—')+'</small><br><small>'+escapeHtml(d.uid)+'</small></td><td style="white-space:pre-wrap;overflow-wrap:anywhere;min-width:180px;max-width:420px">'+escapeHtml(d.text)+'</td><td>'+escapeHtml(d.createdAt?.toDate?d.createdAt.toDate().toLocaleString():'Server timestamp pending')+'</td><td><button class="btn" data-community-remove="'+escapeHtml(d.id)+'">Remove post</button></td></tr>').join('')+'</tbody></table></div>'+(!communityRows.length?'<div class="empty-state">'+(communityLoading?'Loading posts…':communityError?'Posts could not be loaded.':'No published posts.')+'</div>':'')+(communityMore?'<div style="padding:14px"><button class="btn" id="communityMore" '+(communityLoading?'disabled':'')+'>Load older posts</button></div>':'')+'</section>';
+ return heading('Community Feed','Published text posts. Remove inappropriate posts; author identity and content cannot be edited.','<button class="btn" id="communityRefresh" '+(communityLoading?'disabled':'')+'>Refresh</button>')+'<section class="panel table-panel"><div class="panel-head"><div class="panel-title">'+communityRows.length+' loaded posts</div></div>'+(communityError?'<p role="status" style="padding:15px;color:#bf4353">'+escapeHtml(communityError)+'</p>':'')+'<div class="table-wrap"><table><thead><tr><th>Author / ID</th><th>Text post</th><th>Published</th><th>Moderation</th></tr></thead><tbody>'+communityRows.map(d=>'<tr><td>'+escapeHtml(d.authorName)+'<br><small>#'+escapeHtml(d.collectorId||'—')+'</small><br><small>'+escapeHtml(d.uid)+'</small></td><td style="white-space:pre-wrap;overflow-wrap:anywhere;min-width:180px;max-width:420px">'+escapeHtml(d.text)+'</td><td>'+escapeHtml(Number.isFinite(Number(d.createdAt))?new Date(Number(d.createdAt)).toLocaleString():'Server timestamp pending')+'</td><td><button class="btn" data-community-remove="'+escapeHtml(d.id)+'">Remove post</button></td></tr>').join('')+'</tbody></table></div>'+(!communityRows.length?'<div class="empty-state">'+(communityLoading?'Loading posts…':communityError?'Posts could not be loaded.':'No published posts.')+'</div>':'')+(communityMore?'<div style="padding:14px"><button class="btn" id="communityMore" '+(communityLoading?'disabled':'')+'>Load older posts</button></div>':'')+'</section>';
 };
 async function loadCommunity(older=false){
  if(!currentAdmin)return;const actor=currentAdmin,token=++communityGeneration;communityLoading=true;communityError='';if(!older){communityRows=[];communityCursor=null;}if(state.page==='community')render();
- try{let query=db.collection('communityPosts').orderBy('createdAt','desc').limit(100);if(older&&communityCursor)query=query.startAfter(communityCursor);const snap=await query.get();if(token!==communityGeneration||currentAdmin?.uid!==actor.uid)return;const incoming=snap.docs.map(d=>({...d.data(),id:d.id}));communityRows=older?[...new Map([...communityRows,...incoming].map(d=>[d.id,d])).values()]:incoming;communityCursor=snap.docs.at(-1)||communityCursor;communityMore=snap.docs.length===100;}
+ try{const all=await window.HubAdminApi.list('communityPosts');if(token!==communityGeneration||currentAdmin?.uid!==actor.uid)return;const sorted=all.sort((a,b)=>Number(b.createdAt||0)-Number(a.createdAt||0));const offset=older?communityRows.length:0;const incoming=sorted.slice(offset,offset+100);communityRows=older?[...communityRows,...incoming]:incoming;communityCursor=communityRows.length;communityMore=sorted.length>communityRows.length;}
  catch(error){if(token===communityGeneration)communityError=error.code==='permission-denied'?'Permission denied. Publish updated firebase.rules and check admin role.':'Could not load posts. Check connection and Refresh.';}
  finally{if(token===communityGeneration){communityLoading=false;if(state.page==='community')render();}}
 }
@@ -367,7 +368,7 @@ document.getElementById('content').addEventListener('click',async event=>{
  if(event.target.closest('#communityMore'))loadCommunity(true);
  const button=event.target.closest('[data-community-remove]');if(!button||!currentAdmin||auth.currentUser?.uid!==currentAdmin.uid)return;
  button.disabled=true;
- try{await window.HubCommunity.remove(db,currentAdmin,button.dataset.communityRemove);notify('Community post removed.');await loadCommunity();}
+ try{await window.HubAdminApi.removeCommunityPost(button.dataset.communityRemove);notify('Community post removed.');await loadCommunity();}
  catch(error){notify(error.code==='permission-denied'?'Removal denied. Check rules and admin role.':error.message);button.disabled=false;}
 });
 
