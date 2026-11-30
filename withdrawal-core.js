@@ -29,6 +29,9 @@ async function callAdmin(user,payload){
  if(!response.ok||!data||data.ok!==true){const error=new Error(data?.code||'Withdrawal API request failed');error.code=data?.code||'API_ERROR';throw error;}
  return data;
 }
+async function verify(user){
+ return callAdmin(user,{action:'verify'});
+}
 async function list(user){
  const result=await callAdmin(user,{action:'list'});
  return Array.isArray(result.withdrawals)?result.withdrawals:[];
@@ -36,5 +39,5 @@ async function list(user){
 async function settle(user,id,paid,reference){
  return callAdmin(user,{action:'settle',id,paid:paid===true,reference:String(reference||'').trim()});
 }
-const api={request,list,settle};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HubWithdrawals=api;
+const api={request,verify,list,settle};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HubWithdrawals=api;
 })(typeof window!=='undefined'?window:globalThis);
