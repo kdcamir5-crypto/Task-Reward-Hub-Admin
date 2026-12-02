@@ -64,7 +64,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="admin-api.js?v=20261130-rtdb2"></script>
 <script src="withdrawal-core.js?v=20261130-rtdbwithdraw2"></script>
-<script src="reward-code-core.js?v=20261025-codes1"></script>
+<script src="reward-code-core.js?v=20261202-nobots1"></script>
 <script src="daily-tasks-core.js?v=20261028-tasks1"></script>
 <script src="users-data.js?v=20261028-user-pages2"></script>
 <script>
@@ -154,17 +154,7 @@ function table(rows,kind){const labels={users:['User','User ID','Balance','Statu
 function overview(){return heading('Dashboard Overview','Here’s what’s happening across your reward platform today.','<button class="btn" id="exportBtn">'+icon('download')+' Export report</button><button class="btn btn-primary" id="refreshBtn">'+icon('refresh')+' Refresh view</button>')+'<div class="metrics">'+metric('Total Users','2,840','↗ 12.8%','users','#eaf2ff','#3478f6','<b>↑ 248</b> this month',0)+metric('Total Deposits','৳84,250','↗ 8.4%','wallet','#e6f8ef','#17a673','<b>↑ 6.2%</b> from last period',70)+metric('Pending Withdrawals','24','Review now','clock','#fff3df','#e99a25','Needs admin attention',140)+'</div><div class="dashboard-grid"><section class="panel"><div class="panel-head"><div><div class="panel-title">Platform Activity</div><div class="panel-subtitle">Deposit activity over time · Sample data</div></div><select class="select" id="periodSelect"><option>7 Days</option><option>24 Hours</option><option>30 Days</option></select></div>'+chart()+'</section><section class="panel"><div class="panel-head"><div><div class="panel-title">Pending Requests</div><div class="panel-subtitle">Current requests awaiting review</div></div></div>'+activity()+'</section></div><section class="panel table-panel"><div class="panel-head"><div><div class="panel-title">Recent Deposit Requests</div><div class="panel-subtitle">Review incoming payment requests</div></div><button class="btn" data-goto="deposits">View all '+icon('chevron')+'</button></div>'+table(demo.deposits.slice(0,3),'deposits')+'</section>'}
 function dataPage(page){const meta={users:['Users','Manage member profiles, account status and wallet overview.','Registered Members',2840,'All registered user accounts in this demo.'],deposits:['Deposits','Verify payment details and review wallet deposit requests.','Pending Deposits',12,'Requests waiting for administrator review.'],withdrawals:['Withdrawals','Review payout requests and their payment details.','Pending Withdrawals',24,'Requests waiting for administrator review.'],tasks:['Daily Tasks','Review task submissions before approving reward credits.','Pending Reviews',18,'Submissions waiting for a review.']};const m=meta[page];let rows=demo[page]||[];let filters='<option>All</option><option>Pending</option><option>Approved</option><option>Rejected</option>'+ (page==='users'?'<option>Active</option>':'');let actions=page==='tasks'?'<button class="btn btn-primary" id="newTaskBtn">'+icon('plus')+' Add task</button>':page==='codes'?'<button class="btn btn-primary" id="newCodeBtn">'+icon('plus')+' Generate code</button>':'';return heading(m[0],m[1],actions)+'<div class="section-summary"><div class="summary-card"><div class="small-label">'+m[2]+'</div><strong>'+m[3].toLocaleString()+'</strong></div><div class="summary-card"><div class="small-label">Pending review</div><strong style="color:#e99a25">'+(page==='users'?'—':page==='deposits'?'12':page==='withdrawals'?'24':page==='tasks'?'18':'7')+'</strong></div><div class="summary-card"><div class="small-label">Workspace status</div><strong style="font-size:18px;color:#17a673">Preview mode</strong></div></div><section class="panel table-panel"><div class="panel-head"><div><div class="panel-title">'+m[0]+' list</div><div class="panel-subtitle">'+m[4]+'</div></div><div class="section-tools"><input id="tableSearch" placeholder="Search records..." value="'+escapeHtml(state.query)+'"><select class="select" id="statusFilter">'+filters+'</select></div></div>'+table(rows,page)+'</section>'}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function codesPage(){return heading('Redeem Codes','View redeem-code records stored in Firebase RTDB.','')+'<div class="section-summary"><div class="summary-card"><div class="small-label">Stored codes</div><strong>'+state.codes.length+'</strong></div><div class="summary-card"><div class="small-label">Active codes</div><strong>'+state.codes.filter(c=>c.status==='Active').length+'</strong></div><div class="summary-card"><div class="small-label">Data source</div><strong style="font-size:18px;color:'+(liveConnected?'#17a673':'#e99a25')+'">'+(liveConnected?'Live RTDB':'Not connected')+'</strong></div></div><section class="panel"><div class="panel-head"><div><div class="panel-title">Redeem code records</div><div class="panel-subtitle">Read-only for now; live code creation will be connected after the secure workflow is verified.</div></div></div><div class="table-wrap"><table><thead><tr><th>Redeem code</th><th>Bot package</th><th>Created</th><th>Expiry</th><th>Status</th></tr></thead><tbody>'+(state.codes.length?state.codes.map(c=>'<tr><td><span class="amount" style="letter-spacing:1px">'+escapeHtml(c.code)+'</span></td><td>'+escapeHtml(c.bot)+'</td><td>'+escapeHtml(c.created)+'</td><td>'+escapeHtml(c.expiry)+'</td><td>'+statusBadge(c.status==='Active'?'Approved':c.status==='Used'?'Pending':'Rejected')+'</td></tr>').join(''):'<tr><td colspan="5"><div class="empty-state">'+icon('ticket')+'<strong>No redeem codes found</strong>RTDB returned no code records.</div></td></tr>')+'</tbody></table></div></section>'}
-function adminSecurityCard(){
- const account=auth.currentUser,verified=!!(account&&currentAdmin&&account.uid===currentAdmin.uid);
- const connected=verified&&liveConnected;
- const row=(title,description,label,ok)=>'<div class="setting-row"><div><strong>'+title+'</strong><p>'+description+'</p></div><span class="status '+(ok?'approved':'pending')+'">'+label+'</span></div>';
- return '<section class="panel setting-card"><div class="panel-title">Admin &amp; security</div><div class="panel-subtitle">Current session and last RTDB read results.</div>'+
- row('Admin authentication',verified?'Signed in account matches the profile verified as admin.':'No verified admin session is available.',verified?'Admin verified':'Sign in required',verified)+
- row('RTDB admin access',verified?'Admin role was verified by the RTDB Worker.':'Admin profile access has not been verified. Sign in to check it.',verified?'Profile read verified':'Not verified',verified)+
- row('Data connection',connected?'The last platform data refresh succeeded. Use Overview Refresh to load changes.':'Platform data is unavailable or the last refresh failed.',connected?'Last refresh successful':'Refresh required',connected)+
- row('Admin session',verified?escapeHtml(account.email||account.uid)+' · Login stays saved until you sign out.':'Sign in with an authorized administrator account.',verified?'Signed in':'Signed out',verified)+'</section>';
-}
+function codesPage(){return heading('Redeem Codes','Create BDT or USD reward codes.','');}
 function settingsPage(){return heading('App Settings','Configure workspace preferences and platform controls.','<button class="btn btn-primary" id="saveSettingsBtn">Save preferences</button>')+'<div class="settings-grid"><section class="panel setting-card"><div class="panel-title">Platform controls</div><div class="panel-subtitle">Preview toggles only — not applied to the user app.</div>'+settingRow('Daily task submissions','Allow task submission feature in the planned settings.','taskSubmissions')+settingRow('Withdrawals','Enable withdrawal workflow in planned settings.','withdrawals')+'</section>'+adminSecurityCard()+'</div>'}
 function settingRow(title,desc,key){return '<div class="setting-row"><div><strong>'+title+'</strong><p>'+desc+'</p></div><button class="toggle '+(state.settings[key]?'on':'')+'" role="switch" aria-checked="'+!!state.settings[key]+'" data-setting="'+key+'" aria-label="'+title+'"></button></div>'}
 function render(){document.getElementById('topTitle').textContent=({overview:'Overview',users:'Users',deposits:'Deposits',withdrawals:'Withdrawals',tasks:'Daily Tasks',codes:'Redeem Codes',community:'Community Feed',settings:'App Settings'})[state.page];document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.page===state.page));if(state.page==='overview')content.innerHTML=overview();else if(state.page==='codes')content.innerHTML=codesPage();else if(state.page==='settings')content.innerHTML=settingsPage();else content.innerHTML=dataPage(state.page);const period=document.getElementById('periodSelect');if(period)period.value=state.period;const filter=document.getElementById('statusFilter');if(filter)filter.value=state.filter;document.getElementById('globalSearch').value=state.query;document.getElementById('sidebar').classList.remove('open');document.getElementById('overlay').classList.remove('show')}
@@ -194,7 +184,7 @@ function syncLiveUi(){
  document.querySelectorAll('.nav-count').forEach(el=>{const page=el.closest('[data-page]')&&el.closest('[data-page]').dataset.page;el.textContent=page==='deposits'?demo.deposits.filter(r=>r.status==='Pending').length:page==='withdrawals'?demo.withdrawals.filter(r=>r.status==='Pending').length:el.textContent;});
  document.querySelectorAll('.panel-subtitle').forEach(el=>{if(el.textContent.includes('Sample data'))el.textContent='Live data is shown below from RTDB.';if(el.textContent.includes('sample events'))el.textContent='Current platform data';});
  const chartArea=document.querySelector('.chart-area');
- if(chartArea)chartArea.innerHTML='<div style="padding:8px 8px 18px">'+[['Users',liveCounts.users],['Deposits',liveCounts.deposits],['Withdrawals',liveCounts.withdrawals],['Task submissions',liveCounts.tasks]].map(function(x){return '<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #f0f3f8"><span style="width:130px;color:#718099;font-size:12px">'+x[0]+'</span><div style="height:8px;background:#edf4ff;border-radius:8px;flex:1;overflow:hidden"><div style="height:100%;width:'+(Math.min(100,liveCounts.users?x[1]/Math.max(1,liveCounts.users,liveCounts.deposits,liveCounts.withdrawals,liveCounts.tasks,liveCounts.bots)*100:0))+'%;background:#3478f6;border-radius:8px"></div></div><b style="width:45px;text-align:right;font-size:12px">'+x[1]+'</b></div>';}).join('')+'</div>';
+ if(chartArea)chartArea.innerHTML='<div style="padding:8px 8px 18px">'+[['Users',liveCounts.users],['Deposits',liveCounts.deposits],['Withdrawals',liveCounts.withdrawals],['Task submissions',liveCounts.tasks]].map(function(x){return '<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #f0f3f8"><span style="width:130px;color:#718099;font-size:12px">'+x[0]+'</span><div style="height:8px;background:#edf4ff;border-radius:8px;flex:1;overflow:hidden"><div style="height:100%;width:'+(Math.min(100,liveCounts.users?x[1]/Math.max(1,liveCounts.users,liveCounts.deposits,liveCounts.withdrawals,liveCounts.tasks)*100:0))+'%;background:#3478f6;border-radius:8px"></div></div><b style="width:45px;text-align:right;font-size:12px">'+x[1]+'</b></div>';}).join('')+'</div>';
  const activityLists=document.querySelectorAll('.dashboard-grid .activity-list');
  if(activityLists.length>0)activityLists[0].innerHTML=[['Deposit requests',demo.deposits.filter(r=>r.status==='Pending').length,'deposits'],['Withdrawals',demo.withdrawals.filter(r=>r.status==='Pending').length,'withdrawals'],['Task submissions',demo.tasks.filter(r=>r.status==='Pending').length,'tasks']].map(function(x){return '<div class="activity"><div class="activity-icon" style="background:#fff5e7;color:#e99a25">'+icon('clock')+'</div><div class="activity-text"><b>'+x[0]+'</b><br>Pending live records</div><div class="activity-time"><button class="btn" data-goto="'+x[2]+'">View '+x[1]+'</button></div></div>';}).join('');
  const summary=document.querySelectorAll('.summary-card:not([data-users-summary])');if(summary.length){const page=state.page,arr=demo[page]||[];const first=summary[0].querySelector('strong'),second=summary[1]&&summary[1].querySelector('strong'),workspace=summary[2]&&summary[2].querySelector('strong');if(first&&['users','deposits','withdrawals','tasks'].includes(page))first.textContent=arr.length.toLocaleString();if(second&&['users','deposits','withdrawals','tasks'].includes(page))second.textContent=arr.filter(r=>r.status==='Pending').length.toLocaleString();if(workspace&&['users','deposits','withdrawals','tasks'].includes(page)){workspace.textContent='Live RTDB';workspace.style.color='#17a673';}}
@@ -355,10 +345,8 @@ document.getElementById('content').addEventListener('click',e=>{
 let rewardCodeRows=[],generatingCode=false;
 
 codesPage=function(){
- 
  const rows=rewardCodeRows.slice().sort((a,b)=>Number(b.expiresAtMs)-Number(a.expiresAtMs));
- return heading('Redeem Codes','Create real codes; each user can claim a code once. All rewards and limits are validated by the secure RTDB Worker.','<button class="btn" id="rewardCodeRefresh">Refresh</button>')+'<section class="panel setting-card"><form id="rewardCodeForm"><div class="auth-field"><label>Reward type</label><select id="rewardCodeType" class="select"><option value="BDT">BDT bonus</option><option value="USD">USD bonus</option></select></div><div id="rewardCodeAmountWrap" class="auth-field"><label>Bonus amount (maximum 2 decimal places)</label><input id="rewardCodeAmount" type="number" min="0.01" max="1000000" step="0.01" value="10"></div><div class="auth-field"><label>Expiry in minutes (1–30)</label><input id="rewardCodeMinutes" type="number" min="1" max="30" step="1" value="30" required></div><div class="auth-field"><label>Total users allowed per code (1–10000)</label><input id="rewardCodeMax" type="number" min="1" max="10000" step="1" value="1" required></div><div class="auth-field"><label>Number of random codes (1–5)</label><input id="rewardCodeCount" type="number" min="1" max="5" step="1" value="1" required></div><button class="btn btn-primary" type="submit">Generate real code</button><p id="rewardCodeMessage" role="status"></p></form></section><section class="panel table-panel"><div class="panel-head"><div class="panel-title">Real reward codes</div></div><div class="table-wrap"><table><thead><tr><th>Code</th><th>Reward</th><th>Claims</th><th>Expiry / Status</th><th>Actions</th></tr></thead><tbody>'+rows.map(d=>'<tr><td>'+escapeHtml(d.code)+'</td><td>'+escapeHtml((d.rewardType==='USD'?')+'</td><td>'+escapeHtml(d.claimedCount)+' / '+escapeHtml(d.maxClaims)+'</td><td>'+escapeHtml(new Date(d.expiresAtMs).toLocaleString())+'<br>'+(!d.active?'Disabled':d.expiresAtMs<Date.now()?'Expired':d.claimedCount>=d.maxClaims?'Exhausted':'Active')+'</td><td><button class="btn" data-reward-code-copy="'+escapeHtml(d.code)+'">Copy</button><button class="btn" data-reward-code-toggle="'+escapeHtml(d.code)+'">'+(d.active?'Disable':'Enable')+'</button></td></tr>').join('')+'</tbody></table></div>'+(rows.length?'':'<div class="empty-state">No real reward codes yet.</div>')+'</section>';
-};
+ return heading('Redeem Codes','Create BDT or USD reward codes. Each code can be claimed within its configured limits.','<button class="btn" id="rewardCodeRefresh">Refresh</button>')+'<section class="panel setting-card"><form id="rewardCodeForm"><div class="auth-field"><label>Reward type</label><select id="rewardCodeType" class="select"><option value="BDT">BDT bonus</option><option value="USD">USD bonus</option></select></div><div class="auth-field"><label>Bonus amount (maximum 2 decimal places)</label><input id="rewardCodeAmount" type="number" min="0.01" max="1000000" step="0.01" value="10" required></div><div class="auth-field"><label>Expiry in minutes (1–30)</label><input id="rewardCodeMinutes" type="number" min="1" max="30" step="1" value="30" required></div><div class="auth-field"><label>Total users allowed per code (1–10000)</label><input id="rewardCodeMax" type="number" min="1" max="10000" step="1" value="1" required></div><div class="auth-field"><label>Number of random codes (1–5)</label><input id="rewardCodeCount" type="number" min="1" max="5" step="1" value="1" required></div><button class="btn btn-primary" type="submit">Generate real code</button><p id="rewardCodeMessage" role="status"></p></form></section><section class="panel table-panel"><div class="panel-head"><div class="panel-title">Real reward codes</div></div><div class="table-wrap"><table><thead><tr><th>Code</th><th>Reward</th><th>Claims</th><th>Expiry / Status</th><th>Actions</th></tr></thead><tbody>'+rows.map(d=>'<tr><td>'+escapeHtml(d.code)+'</td><td>'+escapeHtml((d.rewardType==='USD'?'
 
 document.getElementById('content').addEventListener('submit',async event=>{
  if(event.target.id!=='rewardCodeForm')return;event.preventDefault();if(generatingCode||!currentAdmin||auth.currentUser?.uid!==currentAdmin.uid)return;
@@ -402,7 +390,7 @@ render();
 <script src="daily-tasks-admin.js?v=20261028-tasks1"></script>
 <script src="users-admin.js?v=20261028-user-pages2"></script>
 <script src="overview-core.js?v=20261028-overview1"></script>
-<script src="overview-admin.js?v=20261028-user-pages2"></script>
+<script src="overview-admin.js?v=20261202-nobots1"></script>
 </body>
 </html>
 
@@ -451,7 +439,105 @@ render();
 <script src="daily-tasks-admin.js?v=20261028-tasks1"></script>
 <script src="users-admin.js?v=20261028-user-pages2"></script>
 <script src="overview-core.js?v=20261028-overview1"></script>
-<script src="overview-admin.js?v=20261028-user-pages2"></script>
+<script src="overview-admin.js?v=20261202-nobots1"></script>
+</body>
+</html>
+
+:'৳')+(d.amountMinor/100).toFixed(2))+'</td><td>'+escapeHtml(d.claimedCount)+' / '+escapeHtml(d.maxClaims)+'</td><td>'+escapeHtml(new Date(d.expiresAtMs).toLocaleString())+'<br>'+(!d.active?'Disabled':d.expiresAtMs<Date.now()?'Expired':d.claimedCount>=d.maxClaims?'Exhausted':'Active')+'</td><td><button class="btn" data-reward-code-copy="'+escapeHtml(d.code)+'">Copy</button><button class="btn" data-reward-code-toggle="'+escapeHtml(d.code)+'">'+(d.active?'Disable':'Enable')+'</button></td></tr>').join('')+'</tbody></table></div>'+(rows.length?'':'<div class="empty-state">No real reward codes yet.</div>')+'</section>';
+};
+
+document.getElementById('content').addEventListener('submit',async event=>{
+ if(event.target.id!=='rewardCodeForm')return;event.preventDefault();if(generatingCode||!currentAdmin||auth.currentUser?.uid!==currentAdmin.uid)return;
+ const message=document.getElementById('rewardCodeMessage'),button=event.target.querySelector('[type="submit"]');generatingCode=true;button.disabled=true;message.textContent='Generating…';
+ try{const codes=await window.HubRewardCodes.generate(currentAdmin,{rewardType:document.getElementById('rewardCodeType').value,amount:document.getElementById('rewardCodeAmount').value,minutes:document.getElementById('rewardCodeMinutes').value,maxClaims:document.getElementById('rewardCodeMax').value,count:document.getElementById('rewardCodeCount').value});await loadLiveData();notify('Real reward codes created.');const result=document.getElementById('rewardCodeMessage');if(result)result.textContent='Created: '+codes.join(' · ');}
+ catch(error){message.textContent=error.code==='permission-denied'?'Permission denied. Publish updated firebase.rules and check admin role.':error.message;}
+ finally{generatingCode=false;button.disabled=false;}
+});
+document.getElementById('content').addEventListener('click',async event=>{
+ const copy=event.target.closest('[data-reward-code-copy]'),toggle=event.target.closest('[data-reward-code-toggle]');
+ if(copy){try{await navigator.clipboard.writeText(copy.dataset.rewardCodeCopy);notify('Code copied.');}catch(_){notify('Copy this code: '+copy.dataset.rewardCodeCopy);}}
+ if(toggle&&currentAdmin){const d=rewardCodeRows.find(d=>d.code===toggle.dataset.rewardCodeToggle);if(!d)return;toggle.disabled=true;try{await window.HubAdminApi.toggleRewardCode(d.code);await loadLiveData();}catch(error){notify(error.message);toggle.disabled=false;}}
+ if(event.target.closest('#rewardCodeRefresh'))loadLiveData().catch(error=>notify(error.message));
+});
+
+// Text-only Community moderation. No financial records are changed.
+let communityRows=[],communityLoading=false,communityError='',communityCursor=null,communityMore=false,communityGeneration=0;
+const dataPageBeforeCommunity=dataPage;
+dataPage=function(page){
+ if(page!=='community')return dataPageBeforeCommunity(page);
+ return heading('Community Feed','Published text posts. Remove inappropriate posts; author identity and content cannot be edited.','<button class="btn" id="communityRefresh" '+(communityLoading?'disabled':'')+'>Refresh</button>')+'<section class="panel table-panel"><div class="panel-head"><div class="panel-title">'+communityRows.length+' loaded posts</div></div>'+(communityError?'<p role="status" style="padding:15px;color:#bf4353">'+escapeHtml(communityError)+'</p>':'')+'<div class="table-wrap"><table><thead><tr><th>Author / ID</th><th>Text post</th><th>Published</th><th>Moderation</th></tr></thead><tbody>'+communityRows.map(d=>'<tr><td>'+escapeHtml(d.authorName)+'<br><small>#'+escapeHtml(d.collectorId||'—')+'</small><br><small>'+escapeHtml(d.uid)+'</small></td><td style="white-space:pre-wrap;overflow-wrap:anywhere;min-width:180px;max-width:420px">'+escapeHtml(d.text)+'</td><td>'+escapeHtml(Number.isFinite(Number(d.createdAt))?new Date(Number(d.createdAt)).toLocaleString():'Server timestamp pending')+'</td><td><button class="btn" data-community-remove="'+escapeHtml(d.id)+'">Remove post</button></td></tr>').join('')+'</tbody></table></div>'+(!communityRows.length?'<div class="empty-state">'+(communityLoading?'Loading posts…':communityError?'Posts could not be loaded.':'No published posts.')+'</div>':'')+(communityMore?'<div style="padding:14px"><button class="btn" id="communityMore" '+(communityLoading?'disabled':'')+'>Load older posts</button></div>':'')+'</section>';
+};
+async function loadCommunity(older=false){
+ if(!currentAdmin)return;const actor=currentAdmin,token=++communityGeneration;communityLoading=true;communityError='';if(!older){communityRows=[];communityCursor=null;}if(state.page==='community')render();
+ try{const all=await window.HubAdminApi.list('communityPosts');if(token!==communityGeneration||currentAdmin?.uid!==actor.uid)return;const sorted=all.sort((a,b)=>Number(b.createdAt||0)-Number(a.createdAt||0));const offset=older?communityRows.length:0;const incoming=sorted.slice(offset,offset+100);communityRows=older?[...communityRows,...incoming]:incoming;communityCursor=communityRows.length;communityMore=sorted.length>communityRows.length;}
+ catch(error){if(token===communityGeneration)communityError=error.code==='permission-denied'?'Permission denied. Publish updated firebase.rules and check admin role.':'Could not load posts. Check connection and Refresh.';}
+ finally{if(token===communityGeneration){communityLoading=false;if(state.page==='community')render();}}
+}
+document.querySelector('[data-page="community"]')?.addEventListener('click',()=>loadCommunity());
+document.getElementById('content').addEventListener('click',async event=>{
+ if(event.target.closest('#communityRefresh'))loadCommunity();
+ if(event.target.closest('#communityMore'))loadCommunity(true);
+ const button=event.target.closest('[data-community-remove]');if(!button||!currentAdmin||auth.currentUser?.uid!==currentAdmin.uid)return;
+ button.disabled=true;
+ try{await window.HubAdminApi.removeCommunityPost(button.dataset.communityRemove);notify('Community post removed.');await loadCommunity();}
+ catch(error){notify(error.code==='permission-denied'?'Removal denied. Check rules and admin role.':error.message);button.disabled=false;}
+});
+
+render();
+</script>
+<script src="daily-tasks-admin.js?v=20261028-tasks1"></script>
+<script src="users-admin.js?v=20261028-user-pages2"></script>
+<script src="overview-core.js?v=20261028-overview1"></script>
+<script src="overview-admin.js?v=20261202-nobots1"></script>
+</body>
+</html>
+
+:'৳')+(d.amountMinor/100).toFixed(2))+'</td><td>'+escapeHtml(d.claimedCount)+' / '+escapeHtml(d.maxClaims)+'</td><td>'+escapeHtml(new Date(d.expiresAtMs).toLocaleString())+'<br>'+(!d.active?'Disabled':d.expiresAtMs<Date.now()?'Expired':d.claimedCount>=d.maxClaims?'Exhausted':'Active')+'</td><td><button class="btn" data-reward-code-copy="'+escapeHtml(d.code)+'">Copy</button><button class="btn" data-reward-code-toggle="'+escapeHtml(d.code)+'">'+(d.active?'Disable':'Enable')+'</button></td></tr>').join('')+'</tbody></table></div>'+(rows.length?'':'<div class="empty-state">No real reward codes yet.</div>')+'</section>';
+};
+
+document.getElementById('content').addEventListener('submit',async event=>{
+ if(event.target.id!=='rewardCodeForm')return;event.preventDefault();if(generatingCode||!currentAdmin||auth.currentUser?.uid!==currentAdmin.uid)return;
+ const message=document.getElementById('rewardCodeMessage'),button=event.target.querySelector('[type="submit"]');generatingCode=true;button.disabled=true;message.textContent='Generating…';
+ try{const codes=await window.HubRewardCodes.generate(currentAdmin,{rewardType:document.getElementById('rewardCodeType').value,amount:document.getElementById('rewardCodeAmount').value,minutes:document.getElementById('rewardCodeMinutes').value,maxClaims:document.getElementById('rewardCodeMax').value,count:document.getElementById('rewardCodeCount').value});await loadLiveData();notify('Real reward codes created.');const result=document.getElementById('rewardCodeMessage');if(result)result.textContent='Created: '+codes.join(' · ');}
+ catch(error){message.textContent=error.code==='permission-denied'?'Permission denied. Publish updated firebase.rules and check admin role.':error.message;}
+ finally{generatingCode=false;button.disabled=false;}
+});
+document.getElementById('content').addEventListener('click',async event=>{
+ const copy=event.target.closest('[data-reward-code-copy]'),toggle=event.target.closest('[data-reward-code-toggle]');
+ if(copy){try{await navigator.clipboard.writeText(copy.dataset.rewardCodeCopy);notify('Code copied.');}catch(_){notify('Copy this code: '+copy.dataset.rewardCodeCopy);}}
+ if(toggle&&currentAdmin){const d=rewardCodeRows.find(d=>d.code===toggle.dataset.rewardCodeToggle);if(!d)return;toggle.disabled=true;try{await window.HubAdminApi.toggleRewardCode(d.code);await loadLiveData();}catch(error){notify(error.message);toggle.disabled=false;}}
+ if(event.target.closest('#rewardCodeRefresh'))loadLiveData().catch(error=>notify(error.message));
+});
+
+// Text-only Community moderation. No financial records are changed.
+let communityRows=[],communityLoading=false,communityError='',communityCursor=null,communityMore=false,communityGeneration=0;
+const dataPageBeforeCommunity=dataPage;
+dataPage=function(page){
+ if(page!=='community')return dataPageBeforeCommunity(page);
+ return heading('Community Feed','Published text posts. Remove inappropriate posts; author identity and content cannot be edited.','<button class="btn" id="communityRefresh" '+(communityLoading?'disabled':'')+'>Refresh</button>')+'<section class="panel table-panel"><div class="panel-head"><div class="panel-title">'+communityRows.length+' loaded posts</div></div>'+(communityError?'<p role="status" style="padding:15px;color:#bf4353">'+escapeHtml(communityError)+'</p>':'')+'<div class="table-wrap"><table><thead><tr><th>Author / ID</th><th>Text post</th><th>Published</th><th>Moderation</th></tr></thead><tbody>'+communityRows.map(d=>'<tr><td>'+escapeHtml(d.authorName)+'<br><small>#'+escapeHtml(d.collectorId||'—')+'</small><br><small>'+escapeHtml(d.uid)+'</small></td><td style="white-space:pre-wrap;overflow-wrap:anywhere;min-width:180px;max-width:420px">'+escapeHtml(d.text)+'</td><td>'+escapeHtml(Number.isFinite(Number(d.createdAt))?new Date(Number(d.createdAt)).toLocaleString():'Server timestamp pending')+'</td><td><button class="btn" data-community-remove="'+escapeHtml(d.id)+'">Remove post</button></td></tr>').join('')+'</tbody></table></div>'+(!communityRows.length?'<div class="empty-state">'+(communityLoading?'Loading posts…':communityError?'Posts could not be loaded.':'No published posts.')+'</div>':'')+(communityMore?'<div style="padding:14px"><button class="btn" id="communityMore" '+(communityLoading?'disabled':'')+'>Load older posts</button></div>':'')+'</section>';
+};
+async function loadCommunity(older=false){
+ if(!currentAdmin)return;const actor=currentAdmin,token=++communityGeneration;communityLoading=true;communityError='';if(!older){communityRows=[];communityCursor=null;}if(state.page==='community')render();
+ try{const all=await window.HubAdminApi.list('communityPosts');if(token!==communityGeneration||currentAdmin?.uid!==actor.uid)return;const sorted=all.sort((a,b)=>Number(b.createdAt||0)-Number(a.createdAt||0));const offset=older?communityRows.length:0;const incoming=sorted.slice(offset,offset+100);communityRows=older?[...communityRows,...incoming]:incoming;communityCursor=communityRows.length;communityMore=sorted.length>communityRows.length;}
+ catch(error){if(token===communityGeneration)communityError=error.code==='permission-denied'?'Permission denied. Publish updated firebase.rules and check admin role.':'Could not load posts. Check connection and Refresh.';}
+ finally{if(token===communityGeneration){communityLoading=false;if(state.page==='community')render();}}
+}
+document.querySelector('[data-page="community"]')?.addEventListener('click',()=>loadCommunity());
+document.getElementById('content').addEventListener('click',async event=>{
+ if(event.target.closest('#communityRefresh'))loadCommunity();
+ if(event.target.closest('#communityMore'))loadCommunity(true);
+ const button=event.target.closest('[data-community-remove]');if(!button||!currentAdmin||auth.currentUser?.uid!==currentAdmin.uid)return;
+ button.disabled=true;
+ try{await window.HubAdminApi.removeCommunityPost(button.dataset.communityRemove);notify('Community post removed.');await loadCommunity();}
+ catch(error){notify(error.code==='permission-denied'?'Removal denied. Check rules and admin role.':error.message);button.disabled=false;}
+});
+
+render();
+</script>
+<script src="daily-tasks-admin.js?v=20261028-tasks1"></script>
+<script src="users-admin.js?v=20261028-user-pages2"></script>
+<script src="overview-core.js?v=20261028-overview1"></script>
+<script src="overview-admin.js?v=20261202-nobots1"></script>
 </body>
 </html>
 
