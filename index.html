@@ -125,10 +125,10 @@ document.getElementById('loginForm').addEventListener('submit',async e=>{
 });
 auth.onAuthStateChanged(async user=>{
  const gate=document.getElementById('authGate'),msg=document.getElementById('authMessage');
- if(!user){userSummary=null;resetLoginButton();maintenanceLoaded=false;maintenanceValue=false;paymentLoaded=false;paymentConfig={bkashNumber:'',instructions:'',active:false};adSettings={active:false,rewardMinor:100,dailyLimit:50};adSettingsLoaded=false;currentAdmin=null;liveConnected=false;syncPendingIndicator();gate.hidden=false;setConnection('Sign in required');document.getElementById('signOutBtn').style.display='none';return;}
+ if(!user){userSummary=null;resetLoginButton();maintenanceLoaded=false;maintenanceValue=false;paymentLoaded=false;paymentConfig={bkashNumber:'',instructions:'',active:false};adSettings={active:false,rewardMinor:100,dailyLimit:50};adSettingsLoaded=false;publicConfigSettings={active:false,noticeTitle:'',notice:''};publicConfigLoaded=false;currentAdmin=null;liveConnected=false;syncPendingIndicator();gate.hidden=false;setConnection('Sign in required');document.getElementById('signOutBtn').style.display='none';return;}
  try{
    await window.HubWithdrawals.verify(user);
-   currentAdmin=user;loadPaymentSettings();loadMaintenance();loadAdSettings();gate.hidden=true;document.getElementById('loginSubmit').disabled=false;document.getElementById('loginSubmit').textContent='Sign in securely';
+   currentAdmin=user;loadPaymentSettings();loadMaintenance();loadAdSettings();loadPublicConfigSettings();gate.hidden=true;document.getElementById('loginSubmit').disabled=false;document.getElementById('loginSubmit').textContent='Sign in securely';
    try{await loadLiveData();}catch(err){liveConnected=false;setConnection('Admin verified · withdrawal data unavailable');if(state.page==='withdrawals')render();}
   }
   catch(err){
@@ -242,8 +242,42 @@ document.getElementById('content').addEventListener('submit',async event=>{
  }catch(error){message.textContent='সেটিংস সংরক্ষণ হয়নি: '+error.message;}
  finally{adSettingsSaving=false;if(state.page==='settings')render();}
 });
+
+let publicConfigSettings={active:false,noticeTitle:'',notice:''},publicConfigLoaded=false,publicConfigSaving=false,publicConfigError='';
+async function loadPublicConfigSettings(){
+ publicConfigLoaded=false;publicConfigError='';
+ try{
+  const data=await window.HubAdminApi.getSetting('publicConfig');
+  publicConfigSettings={active:data.active!==false&&!!String(data.notice||'').trim(),noticeTitle:String(data.noticeTitle||''),notice:String(data.notice||'')};
+  publicConfigLoaded=true;
+ }catch(error){publicConfigError='Notice settings RTDB থেকে লোড হয়নি: '+error.message;}
+ if(state.page==='settings')render();
+}
+function publicConfigCard(){
+ return '<section class="panel setting-card" style="grid-column:1/-1"><div class="panel-title">User App Notice</div><div class="panel-subtitle">এখানে Notice প্রকাশ করলে User App-এর Home পেজের notification icon থেকে দেখা যাবে।</div><form id="publicConfigForm"><div class="auth-field"><label for="publicNoticeTitle">Notice Title (সর্বোচ্চ ৬০ অক্ষর)</label><input id="publicNoticeTitle" maxlength="60" value="'+escapeHtml(publicConfigSettings.noticeTitle)+'" '+(!publicConfigLoaded||publicConfigSaving?'disabled':'')+'></div><div class="auth-field"><label for="publicNotice">Notice Message (সর্বোচ্চ ৩০০ অক্ষর)</label><textarea id="publicNotice" maxlength="300" rows="4" style="width:100%;padding:12px;border:1px solid #dfe6f0;border-radius:11px;font:inherit;resize:vertical" '+(!publicConfigLoaded||publicConfigSaving?'disabled':'')+'>'+escapeHtml(publicConfigSettings.notice)+'</textarea></div><label style="display:flex;align-items:center;gap:10px;margin:16px 0"><input id="publicNoticeActive" type="checkbox" '+(publicConfigSettings.active?'checked':'')+' '+(!publicConfigLoaded||publicConfigSaving?'disabled':'')+'> User App-এ Notice চালু রাখুন</label><button class="btn btn-primary" type="submit" '+(!publicConfigLoaded||publicConfigSaving?'disabled':'')+'>'+(publicConfigSaving?'সংরক্ষণ হচ্ছে…':'Notice সংরক্ষণ করুন')+'</button><p id="publicConfigMessage" role="status" style="font-size:13px;margin-top:12px">'+escapeHtml(publicConfigError||(!publicConfigLoaded?'Notice settings লোড হচ্ছে…':''))+'</p></form></section>';
+}
+document.getElementById('content').addEventListener('submit',async function(event){
+ if(event.target.id!=='publicConfigForm')return;
+ event.preventDefault();
+ if(!currentAdmin||!publicConfigLoaded||publicConfigSaving)return;
+ const active=document.getElementById('publicNoticeActive').checked;
+ const noticeTitle=document.getElementById('publicNoticeTitle').value.trim();
+ const notice=document.getElementById('publicNotice').value.trim();
+ const message=document.getElementById('publicConfigMessage');
+ if(noticeTitle.length>60||notice.length>300){message.textContent='Title সর্বোচ্চ ৬০ এবং Message সর্বোচ্চ ৩০০ অক্ষর হতে হবে।';return;}
+ publicConfigSaving=true;
+ const button=event.target.querySelector('[type="submit"]');button.disabled=true;button.textContent='সংরক্ষণ হচ্ছে…';
+ try{
+  const result=await window.HubAdminApi.savePublicConfig({active,noticeTitle,notice});
+  publicConfigSettings={active:result.value.active===true&&!!String(result.value.notice||'').trim(),noticeTitle:String(result.value.noticeTitle||''),notice:String(result.value.notice||'')};
+  message.textContent='Notice Firebase RTDB-তে সংরক্ষিত হয়েছে।';
+  notify('User App Notice saved to RTDB.');
+ }catch(error){message.textContent='Notice সংরক্ষণ হয়নি: '+error.message;}
+ finally{publicConfigSaving=false;if(state.page==='settings')render();}
+});
+
 const settingsPageBeforePayments=settingsPage;
-settingsPage=function(){return settingsPageBeforePayments()+paymentSettingsCard()+maintenanceCard()+adSettingsCard();};
+settingsPage=function(){return settingsPageBeforePayments()+paymentSettingsCard()+maintenanceCard()+adSettingsCard()+publicConfigCard();};
 document.getElementById('content').addEventListener('input',function(event){
  if(event.target.id==='paymentBkashNumber')paymentConfig.bkashNumber=event.target.value;
  if(event.target.id==='paymentInstructions')paymentConfig.instructions=event.target.value;
