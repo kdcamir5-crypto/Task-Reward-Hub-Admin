@@ -268,9 +268,11 @@ document.getElementById('content').addEventListener('submit',async function(even
  publicConfigSaving=true;
  const button=event.target.querySelector('[type="submit"]');button.disabled=true;button.textContent='সংরক্ষণ হচ্ছে…';
  try{
-  const result=await window.HubAdminApi.savePublicConfig({active,noticeTitle,notice});
-  publicConfigSettings={active:result.value.active===true&&!!String(result.value.notice||'').trim(),noticeTitle:String(result.value.noticeTitle||''),notice:String(result.value.notice||'')};
-  message.textContent='Notice Firebase RTDB-তে সংরক্ষিত হয়েছে।';
+  await window.HubAdminApi.savePublicConfig({active,noticeTitle,notice});
+  const verified=await window.HubAdminApi.getSetting('publicConfig');
+  if(verified.active!==active||String(verified.noticeTitle||'')!==noticeTitle||String(verified.notice||'')!==notice)throw new Error('NOTICE_SAVE_VERIFY_FAILED');
+  publicConfigSettings={active:verified.active===true&&!!String(verified.notice||'').trim(),noticeTitle:String(verified.noticeTitle||''),notice:String(verified.notice||'')};
+  message.textContent='Notice Firebase RTDB-তে সংরক্ষণ ও যাচাই করা হয়েছে।';
   notify('User App Notice saved to RTDB.');
  }catch(error){message.textContent='Notice সংরক্ষণ হয়নি: '+error.message;}
  finally{publicConfigSaving=false;if(state.page==='settings')render();}
