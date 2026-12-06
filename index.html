@@ -41,8 +41,8 @@
   <nav class="nav" id="nav">
     <button class="nav-btn active" data-page="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>Overview</button>
     <button class="nav-btn" data-page="users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Users</button>
-    <button class="nav-btn" data-page="deposits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="15" rx="3"/><path d="M2 10h20M7 15h3"/></svg>Deposits <span class="nav-count">12</span></button>
-    <button class="nav-btn" data-page="withdrawals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19V5m-6 6 6-6 6 6"/><path d="M4 19h16"/></svg>Withdrawals <span class="nav-count">24</span></button>
+    <button class="nav-btn" data-page="deposits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="15" rx="3"/><path d="M2 10h20M7 15h3"/></svg>Deposits <span class="nav-count" hidden></span></button>
+    <button class="nav-btn" data-page="withdrawals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19V5m-6 6 6-6 6 6"/><path d="M4 19h16"/></svg>Withdrawals <span class="nav-count" hidden></span></button>
     <button class="nav-btn" data-page="tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Daily Tasks</button>
     <button class="nav-btn" data-page="community"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v13H8l-4 3zM8 8h8M8 12h6"/></svg>Community Feed</button>
     <button class="nav-btn" data-page="codes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7"/><path d="M2 7h20v5H2zM12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 1 1 2.5-2.5C10 6 12 7 12 7ZM12 7h4.5A2.5 2.5 0 1 0 14 4.5C14 6 12 7 12 7Z"/></svg>Redeem Codes</button>
@@ -97,6 +97,8 @@ async function loadLiveData(){
  setConnection('Loading data…');
  const results=await Promise.all([window.HubUsersData.summary(auth.currentUser,firebaseConfig.projectId,state.period).catch(()=>null),fetchDocs('walletDeposits').catch(()=>null),window.HubWithdrawals.list(auth.currentUser),fetchDocs('submissions').catch(()=>null),fetchDocs('rewardCodes').catch(()=>null)]).catch(error=>{liveConnected=false;setConnection('Refresh failed');if(state.page==='settings')render();throw error;});
  if(currentAdmin?.uid!==actor||auth.currentUser?.uid!==actor)return;
+ // Never turn a failed RTDB collection read into a misleading zero count.
+ if(results[1]===null||results[3]===null)throw new Error('DASHBOARD_DATA_UNAVAILABLE');
  userSummary=results[0];
  window.HubAdminUsers?.reset();
  const names=['users','deposits','withdrawals','tasks'];
@@ -172,7 +174,7 @@ function buildExportRows(){
  return [['Report','Task Reward Hub RTDB snapshot'],['Export time (UTC)',new Date().toISOString()],['Users',liveCounts.users??'Unavailable'],['Deposit requests',liveCounts.deposits],['Pending deposit requests',pending('deposits')],['Withdrawal requests',liveCounts.withdrawals],['Pending withdrawal requests',pending('withdrawals')],['Task submissions',liveCounts.tasks],['Pending task submissions',pending('tasks')],['Note','Counts from the last successful refresh; not payment totals']];
 }
 function pendingRequestCounts(){return ['deposits','withdrawals','tasks'].map(kind=>demo[kind].filter(row=>row.status==='Pending').length);}
-function syncPendingIndicator(){const dot=document.querySelector('#notificationBtn .notification-dot');if(dot)dot.hidden=!liveConnected||pendingRequestCounts().every(n=>n===0);}
+function syncPendingIndicator(){const dot=document.querySelector('#notificationBtn .notification-dot');if(dot)dot.hidden=!liveConnected||pendingRequestCounts().every(n=>n===0);document.querySelectorAll('.nav-count').forEach(el=>el.hidden=!liveConnected);}
 document.getElementById('notificationBtn').addEventListener('click',()=>{if(!liveConnected){notify('Firebase data is unavailable. Refresh after signing in.');return;}const [deposits,withdrawals,tasks]=pendingRequestCounts();notify('Pending: Deposits '+deposits+' • Withdrawals '+withdrawals+' • Tasks '+tasks+' (last refresh).');});
 function syncLiveUi(){
  syncPendingIndicator();
@@ -181,7 +183,7 @@ function syncLiveUi(){
  const cards=document.querySelectorAll('.metric:not([data-overview-metric])');
  cards.forEach((card,i)=>{const value=card.querySelector('.metric-value'),label=card.querySelector('.metric-label'),foot=card.querySelector('.metric-foot');if(value)value.textContent=Number(values[i]||0).toLocaleString();if(label)label.textContent=labels[i];if(foot)foot.textContent='Live RTDB count';});
  document.querySelectorAll('.table-footer span').forEach(el=>{el.textContent=el.textContent.replace(/demo record(s)? · Not live data/,'live records');});
- document.querySelectorAll('.nav-count').forEach(el=>{const page=el.closest('[data-page]')&&el.closest('[data-page]').dataset.page;el.textContent=page==='deposits'?demo.deposits.filter(r=>r.status==='Pending').length:page==='withdrawals'?demo.withdrawals.filter(r=>r.status==='Pending').length:el.textContent;});
+ document.querySelectorAll('.nav-count').forEach(el=>{const page=el.closest('[data-page]')&&el.closest('[data-page]').dataset.page;el.textContent=page==='deposits'?demo.deposits.filter(r=>r.status==='Pending').length:page==='withdrawals'?demo.withdrawals.filter(r=>r.status==='Pending').length:el.textContent;el.hidden=false;});
  document.querySelectorAll('.panel-subtitle').forEach(el=>{if(el.textContent.includes('Sample data'))el.textContent='Live data is shown below from RTDB.';if(el.textContent.includes('sample events'))el.textContent='Current platform data';});
  const chartArea=document.querySelector('.chart-area');
  if(chartArea)chartArea.innerHTML='<div style="padding:8px 8px 18px">'+[['Users',liveCounts.users],['Deposits',liveCounts.deposits],['Withdrawals',liveCounts.withdrawals],['Task submissions',liveCounts.tasks]].map(function(x){return '<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #f0f3f8"><span style="width:130px;color:#718099;font-size:12px">'+x[0]+'</span><div style="height:8px;background:#edf4ff;border-radius:8px;flex:1;overflow:hidden"><div style="height:100%;width:'+(Math.min(100,liveCounts.users?x[1]/Math.max(1,liveCounts.users,liveCounts.deposits,liveCounts.withdrawals,liveCounts.tasks)*100:0))+'%;background:#3478f6;border-radius:8px"></div></div><b style="width:45px;text-align:right;font-size:12px">'+x[1]+'</b></div>';}).join('')+'</div>';
