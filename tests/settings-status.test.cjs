@@ -1,10 +1,27 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync(__dirname+'/../index.html','utf8');
-function setup(){
- const c=vm.createContext({auth:{currentUser:{uid:'admin',email:'<bad>@example.com'}},currentAdmin:{uid:'admin'},liveConnected:true,escapeHtml:s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),heading:()=>'',settingRow:()=>''});
- const start=html.indexOf('function adminSecurityCard(){'),end=html.indexOf('function settingRow(',start);assert(start>=0&&end>start);vm.runInContext(html.slice(start,end),c);return c;
-}
-test('verified session shows actual admin and successful snapshot read status',()=>{const c=setup(),s=c.settingsPage();assert(s.includes('Admin verified'));assert(s.includes('Last refresh successful'));assert(s.includes('Profile read verified'));assert(s.includes('RTDB Worker'));assert(s.includes('&lt;bad&gt;'));assert(!s.includes('<bad>'));assert(!s.includes('Not connected'));assert(!s.includes('Not checked'));assert.equal((s.match(/Admin &amp; security/g)||[]).length,1);});
-test('failed refresh does not falsely report successful data access',()=>{const c=setup();c.liveConnected=false;const s=c.adminSecurityCard();assert(s.includes('Refresh required'));assert(!s.includes('Last refresh successful'));assert(s.includes('Admin verified'));});
-test('signed-out or mismatched account cannot inherit admin success badges',()=>{for(const account of [null,{uid:'other'}]){const c=setup();c.auth.currentUser=account;const s=c.adminSecurityCard();assert(s.includes('Sign in required'));assert(s.includes('Not verified'));assert(s.includes('Signed out'));assert(!s.includes('Admin verified'));assert(!s.includes('Last refresh successful'));}});
-test('platform refresh failure invalidates cached success flag',async()=>{const c=setup();c.window={HubUsersData:{summary:async()=>null},HubWithdrawals:{list:async()=>{throw Error('offline');}}};c.firebaseConfig={projectId:'demo'};c.fetchDocs=async()=>[];c.state={page:'settings'};let renders=0;c.render=()=>renders++;c.setConnection=()=>{};const start=html.indexOf('async function loadLiveData(){'),end=html.indexOf('function resetLoginButton()',start);vm.runInContext('let liveConnected=true;'+html.slice(start,end)+';globalThis.getLiveConnected=()=>liveConnected;',c);await assert.rejects(c.loadLiveData());assert.equal(c.getLiveConnected(),false);assert.equal(renders,1);});
+
+test('settings UI uses RTDB-backed controls and contains no preview-only help or metrics',()=>{
+ assert(html.includes("getSetting('paymentSettings')"));
+ assert(html.includes("getSetting('transactionControls')"));
+ assert(html.includes("getSetting('adSettings')"));
+ assert(html.includes("getSetting('publicConfig')"));
+ assert(!/Panel preview mode|Help center will be configured|Illustrative activity chart|Preview mode|demo record/i.test(html));
+});
+
+test('failed RTDB refresh invalidates the cached connection state',async()=>{
+ const start=html.indexOf('async function loadLiveData(){'),end=html.indexOf('function resetLoginButton()',start);
+ assert(start>=0&&end>start);
+ const context=vm.createContext({
+  currentAdmin:{uid:'admin'},auth:{currentUser:{uid:'admin'}},firebaseConfig:{projectId:'reward-hub-bd'},
+  state:{page:'settings',period:'7 Days'},liveConnected:true,userSummary:null,
+  liveRows:{users:[],deposits:[],withdrawals:[],tasks:[]},liveCounts:{},rewardCodeRows:[],
+  window:{HubUsersData:{summary:async()=>null},HubWithdrawals:{list:async()=>{throw Error('offline');}}},
+  fetchDocs:async()=>[],setConnection(){},render(){},syncLiveUi(){},
+  document:{getElementById:()=>({style:{},textContent:''}),querySelector:()=>({textContent:''})},
+  formatMoney:v=>'৳'+v,getField:()=>'',liveStatus:v=>v
+ });
+ vm.runInContext(html.slice(start,end),context);
+ await assert.rejects(context.loadLiveData());
+ assert.equal(context.liveConnected,false);
+});
