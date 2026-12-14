@@ -1,6 +1,11 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync(__dirname+'/../index.html','utf8');
+test('admin inline script parses without syntax errors',()=>{
+ const scripts=[...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(match=>match[1]).filter(source=>source.trim());
+ assert.equal(scripts.length,1);
+ for(const source of scripts)new vm.Script(source);
+});
 function setup(){
  const nodes=new Map();let submit,onState,role='admin',missing=false,readError=false,passwordError=false,loads=0,signouts=0;
  const node=id=>{if(!nodes.has(id))nodes.set(id,{value:'test',disabled:false,textContent:'',hidden:false,style:{}});return nodes.get(id);};
