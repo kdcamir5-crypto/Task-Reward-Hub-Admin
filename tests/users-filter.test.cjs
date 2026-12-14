@@ -3,7 +3,7 @@ const html=fs.readFileSync(__dirname+'/../index.html','utf8');
 function setup(){
  const context=vm.createContext({state:{query:'',filter:'All'},escapeHtml:s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))});
  for(const name of ['liveStatus','userStatus','statusBadge']){
-  const line=html.split('\\n').find(l=>l.startsWith('function '+name+'('));assert(line,name);vm.runInContext(line,context);
+  const line=html.split('\n').find(l=>l.startsWith('function '+name+'('));assert(line,name);vm.runInContext(line,context);
  }
  return context;
 }
